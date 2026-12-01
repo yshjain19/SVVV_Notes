@@ -993,6 +993,28 @@ a {
   opacity: 0.7;
 }
 
+.hero .ambient-video {
+  inset: 0;
+  width: 100%;
+  object-position: center;
+  -webkit-mask-image: none;
+  mask-image: none;
+  opacity: 0.12;
+}
+
+[data-theme="dark"] .hero .ambient-video {
+  opacity: 0.7;
+}
+
+@media (min-width: 992px) {
+  .hero.motion-banner {
+    display: flex;
+    align-items: center;
+    min-height: calc(100vh - 65px);
+    min-height: calc(100svh - 65px);
+  }
+}
+
 .ambient-video.is-ready {
   visibility: visible;
 }
