@@ -14,30 +14,43 @@
       </a>
     </div>
 
-    <!-- Filters & Search Form -->
-    <form class="library-search mt-4" action="/requests" method="GET">
-      <i class="bi bi-search"></i>
-      <input name="q" value="<%= q %>" placeholder="Search requests by topic, subject or description..." />
-      <select name="status" onchange="this.form.submit()">
-        <option value="all" <%= status === 'all' || !status ? 'selected' : '' %>>All Statuses</option>
-        <option value="Open" <%= status === 'Open' ? 'selected' : '' %>>⏳ Open Requests</option>
-        <option value="Fulfilled" <%= status === 'Fulfilled' ? 'selected' : '' %>>✅ Fulfilled</option>
-      </select>
-      <select name="semester" onchange="this.form.submit()">
-        <option value="">All semesters</option>
-        <% const semesters = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]; %>
-        <% for(let sem of semesters){ %>
-        <option value="<%=sem%>" <%= semester===sem ? 'selected' : '' %>>Semester <%=sem%></option>
-        <% } %>
-      </select>
-      <select name="course" onchange="this.form.submit()">
-        <option value="">All courses</option>
-        <% const courses = ["B.Tech CSE", "B.Tech IT", "B.Tech ECE", "B.Tech ME", "MBA", "BBA", "MCA", "BCA"]; %>
-        <% for(let c of courses){ %>
-        <option value="<%=c%>" <%= course===c ? 'selected' : '' %>><%=c%></option>
-        <% } %>
-      </select>
-      <button class="btn btn-primary">Search</button>
+    <form class="request-search" action="/requests" method="GET" role="search" aria-label="Note requests">
+      <div class="request-query">
+        <label for="request-query">Search requests</label>
+        <div class="request-query-input">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input type="search" id="request-query" name="q" value="<%= q %>" maxlength="100" placeholder="Topic, subject or keyword">
+        </div>
+      </div>
+      <div class="request-filter">
+        <label for="request-status">Status</label>
+        <select id="request-status" name="status" onchange="this.form.submit()">
+          <option value="all" <%= status === 'all' || !status ? 'selected' : '' %>>Any status</option>
+          <option value="Open" <%= status === 'Open' ? 'selected' : '' %>>Open</option>
+          <option value="Fulfilled" <%= status === 'Fulfilled' ? 'selected' : '' %>>Fulfilled</option>
+        </select>
+      </div>
+      <div class="request-filter">
+        <label for="request-semester">Semester</label>
+        <select id="request-semester" name="semester" onchange="this.form.submit()">
+          <option value="">All</option>
+          <% const semesters = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]; %>
+          <% for (const sem of semesters) { %>
+            <option value="<%= sem %>" <%= semester === sem ? 'selected' : '' %>><%= sem %></option>
+          <% } %>
+        </select>
+      </div>
+      <div class="request-filter">
+        <label for="request-course">Course</label>
+        <select id="request-course" name="course" onchange="this.form.submit()">
+          <option value="">All courses</option>
+          <% const courses = ["B.Tech CSE", "B.Tech IT", "B.Tech ECE", "B.Tech ME", "MBA", "BBA", "MCA", "BCA"]; %>
+          <% for (const c of courses) { %>
+            <option value="<%= c %>" <%= course === c ? 'selected' : '' %>><%= c %></option>
+          <% } %>
+        </select>
+      </div>
+      <button class="btn btn-primary" type="submit">Search</button>
     </form>
   </div>
 </section>

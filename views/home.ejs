@@ -1,7 +1,6 @@
 <% layout('layouts/boilerplate') %>
 
   <style>
-    /* Custom page-specific style overrides matching the original light/glassmorphic theme */
     .step-card {
       background: var(--card-bg);
       border: 1px solid var(--border);
@@ -27,7 +26,7 @@
       font-size: 1.25rem;
       font-weight: 700;
       margin: 0 auto;
-      border: 2px solid rgba(47, 128, 237, 0.3);
+      border: 1px solid var(--border);
     }
 
     .faq-card {
@@ -54,46 +53,26 @@
       color: var(--text-secondary);
       margin-bottom: 0;
     }
-
-    .hero-copy {
-      font-size: 1.05rem;
-      max-width: 600px;
-      line-height: 1.75;
-      color: var(--text-secondary);
-    }
-
-    .hero-keyword {
-      color: var(--primary);
-      font-weight: 800;
-    }
-
-    .hero-strong {
-      color: var(--text-primary);
-      font-weight: 700;
-    }
   </style>
 
   <!-- Hero Section -->
   <section class="hero">
     <div class="container position-relative">
-      <div class="hero-orb orb-one"></div>
-      <div class="hero-orb orb-two"></div>
-      <div class="row align-items-center g-5">
-        <div class="col-lg-7">
+      <div class="row align-items-center gy-4 gx-lg-5">
+        <div class="col-md-7">
           <div class="eyebrow"><span></span>SVVV_Notes — Built by students, for students</div>
-          <h1>Your college notes on <br /><span>SVVV_Notes.</span></h1>
+          <h1>Your college notes on <span>SVVV_Notes.</span></h1>
           <p class="hero-copy">
-            Your ultimate hub for <strong class="hero-keyword">SVVV</strong> <strong class="hero-strong">study materials</strong>, lecture <strong class="hero-keyword">Notes</strong>, semester-wise <strong class="hero-strong">syllabus</strong>, and <strong class="hero-strong">previous year papers (PYQs)</strong>. Upload notes and learn together on <strong class="hero-keyword">SVVV_Notes</strong>.
+            Find lecture notes, semester-wise syllabi, and previous-year papers for SVVV. Share your own notes to help classmates prepare.
           </p>
-          <form class="hero-search shadow-lg" action="/notes" method="GET">
-            <i class="bi bi-search"></i>
+          <form class="hero-search" action="/notes" method="GET">
+            <i class="bi bi-search" aria-hidden="true"></i>
             <input name="q" aria-label="Search notes" placeholder="Search Data Structures, DBMS, Java..." /><button
               class="btn btn-primary" type="submit">Search notes</button>
           </form>
           <div class="d-flex flex-wrap gap-3 mt-4">
-            <a class="btn btn-primary btn-lg px-4" href="/notes">Explore notes <i
-                class="bi bi-arrow-right ms-2"></i></a><a
-              class="btn btn-link hero-link-secondary text-decoration-none fw-semibold" href="/notes/new"><i
+            <a class="btn btn-outline-primary px-4" href="/notes">Explore notes</a><a
+              class="btn btn-link text-decoration-none fw-semibold px-2" href="/notes/new"><i
                 class="bi bi-cloud-arrow-up me-2"></i>Share a note</a>
           </div>
           <div class="hero-trust">
@@ -101,25 +80,14 @@
             <span><i class="bi bi-check2-circle"></i> PDF resources only</span>
           </div>
         </div>
-        <div class="col-lg-5">
+        <div class="col-md-5 d-none d-md-block" aria-hidden="true">
           <div class="hero-visual">
-            <div class="floating-card study-card">
-              <div class="study-icon"><i class="bi bi-stars"></i></div>
-              <strong>Study smarter</strong>
-              <small>Everything organized for you</small>
-            </div>
             <div class="notebook">
               <div class="notebook-top">
                 <span class="mini-logo"><i class="bi bi-journal-bookmark-fill"></i></span><span>My study space</span>
-                <i class="bi bi-three-dots ms-auto"></i>
+                <i class="bi bi-bookmark ms-auto"></i>
               </div>
-              <h2>Computer<br />Networks</h2>
-              <div class="progress-label">
-                <span>Progress</span><span>72%</span>
-              </div>
-              <div class="progress">
-                <div class="progress-bar" style="width: 72%"></div>
-              </div>
+              <h2>Computer Networks</h2>
               <div class="notebook-line">
                 <i class="bi bi-file-earmark-text"></i>
                 <span>OSI model overview</span>
@@ -135,16 +103,53 @@
                 <span>Network layer notes</span>
               </div>
             </div>
-            <div class="floating-card peer-card">
-              <span class="avatar-stack"><b>R</b><b>S</b><b>A</b></span>
-              <div>
-                <strong>Join 600+ learners</strong>
-                <small>Sharing study resources</small>
-              </div>
-            </div>
           </div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section class="partner-section section-pad" aria-labelledby="collaboration-partners-heading">
+    <div class="container">
+      <h2 class="editorial-heading mb-2" id="collaboration-partners-heading">Collaboration Partners</h2>
+      <p class="text-secondary mb-4">Official student initiatives, academic resources &amp; campus communities partnering with SVVVians.</p>
+      <article class="partner-card p-4 p-md-5" aria-labelledby="svvvians-heading">
+        <div class="partner-overview">
+          <div>
+            <div class="d-flex align-items-center gap-3 mb-3">
+              <img class="partner-logo flex-shrink-0" src="/images/svvvians-logo.png" width="64" height="64" alt="">
+              <div>
+                <h3 class="h3 mb-1" id="svvvians-heading">SVVVians</h3>
+                <p class="partner-subtitle fw-semibold mb-0">Student hub for SVVV, Indore</p>
+              </div>
+            </div>
+            <p class="partner-copy text-secondary mb-0">Connect with classmates, find previous-year papers, keep up with campus news, and share what you create.</p>
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-primary" href="https://svvvians.netlify.app/">Visit SVVVians</a>
+            <a class="btn btn-outline-primary" href="https://play.google.com/store/apps/details?id=in.svvvians.app">Get the Android app</a>
+          </div>
+        </div>
+
+        <details class="partner-details mt-4">
+          <summary class="fw-semibold py-2">View details</summary>
+          <div class="pt-3">
+            <h4 class="h5">Someone from SVVV wants to talk… 👀</h4>
+            <p class="partner-copy text-secondary">Ever wanted to connect with another SVVV student, clear a study doubt, find classmates or simply have a conversation?</p>
+            <p class="partner-copy text-secondary">That's exactly what SVVVians is for! 💙 A student-focused platform to talk, share, create and stay connected.</p>
+            <ul class="partner-features list-unstyled mb-4">
+              <li><strong>💬 Anonymous Chat</strong><span>Talk and connect with SVVV students.</span></li>
+              <li><strong>📚 Previous Year Papers</strong><span>Access useful academic resources.</span></li>
+              <li><strong>📢 SVVV Updates</strong><span>Get important notices and updates.</span></li>
+              <li><strong>🎨 Poetry &amp; Art</strong><span>Share your creativity with the campus.</span></li>
+              <li><strong>🔥 FLEX</strong><span>Showcase your talent and social profiles.</span></li>
+              <li><strong>🏫 Know SVVV</strong><span>Explore useful university information.</span></li>
+            </ul>
+            <p class="fw-semibold mb-1">Are you even an SVVVian if you're not here? 😎</p>
+            <p class="text-secondary mb-0">Give it a try and see what's happening around your campus! 👀</p>
+          </div>
+        </details>
+      </article>
     </div>
   </section>
 
