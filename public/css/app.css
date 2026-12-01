@@ -949,36 +949,55 @@ a {
    HERO SECTION
    ============================================================ */
 .hero {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
   padding: clamp(42px, 7vw, 100px) 0 clamp(40px, 6vw, 86px);
   background: var(--hero-bg);
   border-bottom: 1px solid var(--border);
 }
-.hero-video {
+
+.motion-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.hero.motion-banner,
+.page-hero.motion-banner {
+  background: linear-gradient(115deg, #FFFFFF 35%, #F2F7FF);
+}
+
+.page-hero.motion-banner {
+  padding-bottom: clamp(3.5rem, 6vw, 4.25rem);
+}
+
+[data-theme="dark"] .motion-banner {
+  background: var(--hero-bg);
+}
+
+.ambient-video {
   position: absolute;
   z-index: -1;
-  inset: 0;
-  width: 100%;
+  inset: 0 0 0 auto;
+  width: 72%;
   height: 100%;
   max-width: none;
   object-fit: cover;
   object-position: right center;
-  opacity: 0.15;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 76%);
+  mask-image: linear-gradient(90deg, transparent, #000 76%);
+  opacity: 0.8;
   visibility: hidden;
   pointer-events: none;
 }
 
-[data-theme="dark"] .hero-video {
+[data-theme="dark"] .ambient-video {
   opacity: 0.7;
 }
 
-.hero-video.is-ready {
+.ambient-video.is-ready {
   visibility: visible;
 }
 
-.hero-video-toggle {
+.ambient-video-toggle {
   position: absolute;
   right: max(0.75rem, env(safe-area-inset-right));
   bottom: 0.5rem;
@@ -993,18 +1012,18 @@ a {
   color: var(--primary);
 }
 
-.hero-video-toggle[hidden] {
+.ambient-video-toggle[hidden] {
   display: none;
 }
 
-.hero-video-toggle:focus-visible {
+.ambient-video-toggle:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-video,
-  .hero-video-toggle {
+  .ambient-video,
+  .ambient-video-toggle {
     display: none;
   }
 }
@@ -1102,15 +1121,16 @@ a {
 .notebook {
   position: relative;
   border-radius: var(--radius-lg);
-  background: var(--ink-panel);
+  background: linear-gradient(150deg, #FFFFFF, #EFF6FF);
+  border: 1px solid #CADCF6;
   padding: clamp(18px, 3vw, 36px);
-  box-shadow: 9px 20px 36px rgba(21,101,192,0.24);
+  box-shadow: 9px 20px 36px rgba(21,101,192,0.16);
 }
 .notebook::after {
   content: '';
   position: absolute;
   inset: 6px;
-  border: 1px solid rgba(255,255,255,0.16);
+  border: 1px solid #DBE8FA;
   border-radius: calc(var(--radius-lg) - 5px);
   pointer-events: none;
 }
@@ -1119,7 +1139,7 @@ a {
   align-items: center;
   gap: 8px;
   font-size: 0.85rem;
-  color: #E3EEFF;
+  color: #365477;
 }
 .mini-logo {
   display: grid;
@@ -1134,30 +1154,60 @@ a {
 .notebook h2 {
   font: 500 clamp(1.6rem, 3.4vw, 2.65rem)/1.03 var(--font-display);
   margin: 1.25rem 0 1rem;
-  color: #fff;
+  color: #17345D;
 }
 .notebook-line {
   margin-top: 7px;
-  background: rgba(255,255,255,0.085);
+  background: #EAF2FD;
   padding: 8px 10px;
   border-radius: 7px;
 }
 .notebook-line i.bi-check-circle-fill {
   margin-left: auto;
-  color: #A6E0C2;
+  color: #227B63;
 }
 .notebook-line.active {
-  background: #E8F1FF;
+  background: #DCEBFF;
   color: #174D8D;
 }
 
 [data-theme="dark"] .notebook {
   background: #162032;
+  border-color: #23334D;
+}
+
+[data-theme="dark"] .notebook::after {
+  border-color: rgba(255,255,255,0.16);
+}
+
+[data-theme="dark"] .notebook h2,
+[data-theme="dark"] .notebook-top,
+[data-theme="dark"] .notebook-line {
+  color: #E3EEFF;
+}
+
+[data-theme="dark"] .notebook-line {
+  background: rgba(255,255,255,0.085);
+}
+
+[data-theme="dark"] .notebook-line i.bi-check-circle-fill {
+  color: #A6E0C2;
 }
 
 [data-theme="dark"] .notebook-line.active {
   background: rgba(59, 130, 246, 0.2);
   color: #93C5FD;
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .notebook {
+    transform: perspective(900px) rotateY(-6deg) rotateX(3deg);
+    transition: transform var(--transition);
+  }
+
+  .hero-visual:hover .notebook {
+    transform: perspective(900px) rotateY(0) rotateX(0) translateY(-3px);
+  }
 }
 
 /* ============================================================

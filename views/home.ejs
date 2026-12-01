@@ -56,9 +56,8 @@
   </style>
 
   <!-- Hero Section -->
-  <section class="hero">
-    <video class="hero-video" data-hero-video data-src="/videos/study-light.mp4"
-      muted loop playsinline preload="none" aria-hidden="true"></video>
+  <section class="hero motion-banner">
+    <%- include('partials/ambient-video', { lightSrc: '/videos/hero-light.mp4', darkSrc: '/videos/study-light.mp4' }) %>
     <div class="container position-relative">
       <div class="row align-items-center gy-4 gx-lg-5">
         <div class="col-md-7">
@@ -109,10 +108,6 @@
         </div>
       </div>
     </div>
-    <button class="hero-video-toggle" data-hero-video-toggle type="button"
-      aria-label="Play background video" hidden>
-      <i class="bi bi-play-fill" aria-hidden="true"></i>
-    </button>
   </section>
 
   <section class="partner-section section-pad" aria-labelledby="collaboration-partners-heading">
