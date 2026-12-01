@@ -36,14 +36,13 @@ exports.index = async (req, res, next) => {
       ];
     }
 
-    // Cache global open/fulfilled counts for 60s to avoid 2 unindexed counts on every page hit
-    const { totalOpenCount, totalFulfilledCount } = await cache.wrap("requests:status_counts", 60, async () => {
+    const fetchStatusCounts = async () => {
       const [openCount, fulfilledCount] = await Promise.all([
         NoteRequest.countDocuments({ status: "Open" }),
         NoteRequest.countDocuments({ status: "Fulfilled" }),
       ]);
       return { totalOpenCount: openCount, totalFulfilledCount: fulfilledCount };
-    });
+    };
 
     const isDefaultQuery = !rawQ && !rawSemester && !rawCourse && rawStatus === "all" && page === 1;
 
@@ -62,9 +61,10 @@ exports.index = async (req, res, next) => {
       return { requests: requestsList, totalMatchingCount: count };
     };
 
-    const { requests, totalMatchingCount } = isDefaultQuery
-      ? await cache.wrap("requests:default_page1", 60, fetchRequestsData)
-      : await fetchRequestsData();
+    const [{ requests, totalMatchingCount }, { totalOpenCount, totalFulfilledCount }] = await Promise.all([
+      isDefaultQuery ? cache.wrap("requests:default_page1", 60, fetchRequestsData) : fetchRequestsData(),
+      cache.wrap("requests:status_counts", 60, fetchStatusCounts),
+    ]);
 
     const totalPages = Math.ceil(totalMatchingCount / limit) || 1;
     const queryDesc = rawQ ? `matching "${rawQ}"` : "";

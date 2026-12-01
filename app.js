@@ -135,8 +135,10 @@ function getBaseUrl(req) {
 
 app.use((req, res, next) => {
   res.locals.currentUser = req.user;
-  res.locals.success = req.flash("success");
-  res.locals.error = req.flash("error");
+  // Reading an empty flash queue would create one and save a new guest session.
+  const hasFlash = Boolean(req.session?.flash);
+  res.locals.success = hasFlash ? req.flash("success") : [];
+  res.locals.error = hasFlash ? req.flash("error") : [];
   res.locals.pageTitle = "SVVV_Notes | Study smarter, together";
   const siteUrl = getBaseUrl(req);
   res.locals.siteUrl = siteUrl;

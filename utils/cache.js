@@ -9,6 +9,7 @@
 class MemoryCache {
   constructor(maxEntries = 1000) {
     this.store = new Map();
+    this.pending = new Map();
     this.maxEntries = maxEntries;
   }
 
@@ -39,6 +40,7 @@ class MemoryCache {
     }
 
     const expiresAt = ttlSeconds > 0 ? Date.now() + ttlSeconds * 1000 : null;
+    this.pending.delete(key);
     this.store.set(key, { value, expiresAt });
   }
 
@@ -46,7 +48,8 @@ class MemoryCache {
    * Delete a specific key.
    */
   del(key) {
-    return this.store.delete(key);
+    const wasPending = this.pending.delete(key);
+    return this.store.delete(key) || wasPending;
   }
 
   /**
@@ -55,9 +58,9 @@ class MemoryCache {
   invalidate(pattern) {
     if (!pattern) return;
     const regexPattern = new RegExp("^" + pattern.replace(/\*/g, ".*"));
-    for (const key of this.store.keys()) {
-      if (regexPattern.test(key)) {
-        this.store.delete(key);
+    for (const entries of [this.store, this.pending]) {
+      for (const key of entries.keys()) {
+        if (regexPattern.test(key)) entries.delete(key);
       }
     }
   }
@@ -67,6 +70,7 @@ class MemoryCache {
    */
   clear() {
     this.store.clear();
+    this.pending.clear();
   }
 
   /**
@@ -77,9 +81,22 @@ class MemoryCache {
     if (cached !== undefined) {
       return cached;
     }
-    const result = await fn();
-    this.set(key, result, ttlSeconds);
-    return result;
+    const existing = this.pending.get(key);
+    if (existing) return existing;
+
+    const request = Promise.resolve()
+      .then(fn)
+      .then((result) => {
+        // Invalidation can discard a query while it is still running.
+        if (this.pending.get(key) === request) this.set(key, result, ttlSeconds);
+        return result;
+      })
+      .finally(() => {
+        if (this.pending.get(key) === request) this.pending.delete(key);
+      });
+
+    this.pending.set(key, request);
+    return request;
   }
 }
 

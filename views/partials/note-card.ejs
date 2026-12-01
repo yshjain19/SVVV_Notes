@@ -20,7 +20,8 @@
       <h3 class="note-title mt-3">
         <a href="/notes/<%= note._id %>"><%= note.title %></a>
       </h3>
-      <p class="note-summary"><%= note.description %></p>
+      <% const description = note.description || ''; %>
+      <p class="note-summary"><%= description.length > 320 ? description.slice(0, 320).trimEnd() + '…' : description %></p>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-auto pt-2 w-100">
         <% if (note.course) { %>
         <div class="small text-secondary text-nowrap d-inline-flex align-items-center gap-1" style="font-size: 0.78rem;">

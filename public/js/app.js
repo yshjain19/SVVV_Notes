@@ -6,67 +6,57 @@
 // ── 1. Theme Management (Light / Dark Mode with Persistence & Meta Color Sync) ──
 (function initThemeEngine() {
   const THEME_STORAGE_KEY = 'svvv_theme';
+  const root = document.documentElement;
+  const metaThemeColor = document.getElementById('metaThemeColor');
+  const toggles = document.querySelectorAll('[data-theme-toggle]');
+  const systemTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
 
-  function getPreferredTheme() {
-    const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  }
-
-  function applyTheme(theme, animate = false) {
-    if (animate) {
-      document.documentElement.classList.add('theme-transitioning');
-      setTimeout(() => document.documentElement.classList.remove('theme-transitioning'), 350);
+  function applyTheme(theme) {
+    const dark = theme === 'dark';
+    if (root.dataset.theme !== theme) root.dataset.theme = theme;
+    const browserColor = dark ? '#0B0F19' : '#2F80ED';
+    if (metaThemeColor && metaThemeColor.content !== browserColor) {
+      metaThemeColor.content = browserColor;
     }
-    document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem(THEME_STORAGE_KEY, theme);
-
-    // Update browser UI meta color (Chrome Android, Safari status bar)
-    const metaThemeColor = document.getElementById('metaThemeColor') || document.querySelector('meta[name="theme-color"]');
-    if (metaThemeColor) {
-      metaThemeColor.setAttribute('content', theme === 'dark' ? '#0B0F19' : '#2F80ED');
-    }
-
-    // Update aria labels on theme toggles
-    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
-      btn.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
-      btn.setAttribute('title', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    toggles.forEach((button) => {
+      button.setAttribute('aria-label', label);
+      button.title = label;
     });
   }
 
-  // Toggle Theme handler
-  function toggleTheme() {
-    const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-    const nextTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    applyTheme(nextTheme, true);
+  function followSystemTheme(event) {
+    try {
+      const saved = localStorage.getItem(THEME_STORAGE_KEY);
+      if (saved === 'dark' || saved === 'light') return;
+    } catch (err) {
+      // The OS theme remains available when storage is restricted.
+    }
+    applyTheme(event.matches ? 'dark' : 'light');
   }
 
-  // Bind clicks to all toggle buttons (desktop + mobile)
-  document.addEventListener('DOMContentLoaded', () => {
-    document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        toggleTheme();
-      });
+  applyTheme(root.dataset.theme || (systemTheme && systemTheme.matches ? 'dark' : 'light'));
+  toggles.forEach((button) => {
+    button.addEventListener('click', () => {
+      const nextTheme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      applyTheme(nextTheme);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+      } catch (err) {
+        // Theme changes still apply to the current page.
+      }
     });
-
-    // Sync with OS theme if user hasn't explicitly set a custom theme preference
-    if (window.matchMedia) {
-      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-        if (!localStorage.getItem(THEME_STORAGE_KEY)) {
-          applyTheme(e.matches ? 'dark' : 'light', true);
-        }
-      });
-    }
   });
 
-  // Ensure current theme meta matches immediately
-  const initialTheme = getPreferredTheme();
-  applyTheme(initialTheme, false);
+  if (systemTheme && typeof systemTheme.addEventListener === 'function') {
+    systemTheme.addEventListener('change', followSystemTheme);
+  } else if (systemTheme && typeof systemTheme.addListener === 'function') {
+    systemTheme.addListener(followSystemTheme);
+  }
 })();
 
 // ── 2. Mobile Bottom Navigation Active Route Highlighting ──
-document.addEventListener('DOMContentLoaded', () => {
+(function highlightMobileNavigation() {
   const currentPath = window.location.pathname;
   const mobileNavItems = document.querySelectorAll('.mobile-bottom-nav .mobile-nav-item');
 
@@ -97,34 +87,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const homeItem = document.querySelector('.mobile-bottom-nav .mobile-nav-item[data-route="^/$"]');
     if (homeItem) homeItem.classList.add('active');
   }
-});
+})();
 
-// ── 3. High Performance Smooth Scroll Animations (IntersectionObserver) ──
-document.addEventListener('DOMContentLoaded', () => {
-  if ('IntersectionObserver' in window) {
-    const observer = new IntersectionObserver(
-      (entries, obs) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('animated-in');
-            obs.unobserve(entry.target);
-          }
-        });
-      },
-      { root: null, rootMargin: '0px 0px -40px 0px', threshold: 0.08 }
-    );
-
-    // Stagger animation on cards
-    const animElements = document.querySelectorAll('.note-card, .feature-card, .step-card, .faq-card, .request-card');
-    animElements.forEach((el, index) => {
-      el.classList.add('animate-card');
-      el.style.setProperty('--card-delay', `${(index % 6) * 0.06}s`);
-      observer.observe(el);
-    });
-  }
-});
-
-// ── 4. Form Validation & Double-Submit Protection ──
+// ── 3. Form Validation & Double-Submit Protection ──
 document.querySelectorAll('.needs-validation').forEach((form) =>
   form.addEventListener('submit', (event) => {
     if (!form.checkValidity()) {
@@ -150,7 +115,7 @@ document.querySelectorAll('.needs-validation').forEach((form) =>
   })
 );
 
-// ── 5. Client-Side File Validation (Size & Extension) ──
+// ── 4. Client-Side File Validation (Size & Extension) ──
 document.querySelectorAll('input[type="file"][name="pdf"]').forEach((input) => {
   input.addEventListener('change', () => {
     const file = input.files && input.files[0];
@@ -177,18 +142,79 @@ document.querySelectorAll('input[type="file"][name="pdf"]').forEach((input) => {
   });
 });
 
-// ── 6. Explicit Delete Confirmation ──
+// ── 5. Explicit Delete Confirmation ──
 document.querySelectorAll('form[data-confirm]').forEach((form) =>
   form.addEventListener('submit', (event) => {
     if (!confirm(form.dataset.confirm)) event.preventDefault();
   })
 );
 
-// ── 7. Flash Toast Auto-Dismiss ──
-setTimeout(() => {
-  document.querySelectorAll('.toast-stack .alert').forEach((alert) => {
-    if (window.bootstrap && bootstrap.Alert) {
-      bootstrap.Alert.getOrCreateInstance(alert).close();
+// ── 6. Flash Toast Auto-Dismiss ──
+const flashAlerts = document.querySelectorAll('.toast-stack .alert');
+if (flashAlerts.length) {
+  setTimeout(() => {
+    if (window.bootstrap && window.bootstrap.Alert) {
+      flashAlerts.forEach((alert) => {
+        if (alert.isConnected) window.bootstrap.Alert.getOrCreateInstance(alert).close();
+      });
+    }
+  }, 5000);
+}
+
+(function initHeroVideo() {
+  const video = document.querySelector('[data-hero-video]');
+  const toggle = document.querySelector('[data-hero-video-toggle]');
+  if (!video || !toggle) return;
+
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (motion.matches || navigator.connection?.saveData) return;
+
+  const icon = toggle.querySelector('i');
+  function updateToggle() {
+    toggle.setAttribute('aria-label', video.paused ? 'Play background video' : 'Pause background video');
+    icon.classList.toggle('bi-play-fill', video.paused);
+    icon.classList.toggle('bi-pause-fill', !video.paused);
+  }
+
+  video.addEventListener('playing', () => video.classList.add('is-ready'), { once: true });
+  video.addEventListener('play', updateToggle);
+  video.addEventListener('pause', updateToggle);
+  video.addEventListener('error', () => { toggle.hidden = true; });
+  toggle.addEventListener('click', () => {
+    if (video.paused) {
+      video.play().catch(updateToggle);
+    } else {
+      video.pause();
     }
   });
-}, 5000);
+
+  window.addEventListener('load', () => {
+    if (motion.matches) return;
+    video.muted = true;
+    video.src = video.dataset.src;
+    toggle.hidden = false;
+    video.play().catch(updateToggle);
+  }, { once: true });
+})();
+
+// Keep analytics downloads and execution outside the initial render.
+window.addEventListener('load', () => {
+  const measurementId = 'G-EX7P2TY5SK';
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function gtag() { window.dataLayer.push(arguments); };
+  window.gtag('js', new Date());
+  window.gtag('config', measurementId);
+
+  window.clarity = window.clarity || function clarity() {
+    (window.clarity.q = window.clarity.q || []).push(arguments);
+  };
+  for (const src of [
+    `https://www.googletagmanager.com/gtag/js?id=${measurementId}`,
+    'https://www.clarity.ms/tag/ya9nqtqg4b',
+  ]) {
+    const script = document.createElement('script');
+    script.async = true;
+    script.src = src;
+    document.head.append(script);
+  }
+}, { once: true });
