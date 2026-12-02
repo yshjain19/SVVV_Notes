@@ -14,11 +14,11 @@
   function applyTheme(theme) {
     const dark = theme === 'dark';
     if (root.dataset.theme !== theme) root.dataset.theme = theme;
-    const browserColor = dark ? '#02060D' : '#07111F';
+    const browserColor = dark ? '#02060D' : '#F6F9FE';
     if (metaThemeColor && metaThemeColor.content !== browserColor) {
       metaThemeColor.content = browserColor;
     }
-    const label = dark ? 'Switch to brighter contrast' : 'Switch to deep black theme';
+    const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
     toggles.forEach((button) => {
       button.setAttribute('aria-label', label);
       button.title = label;
@@ -282,33 +282,307 @@ if (flashAlerts.length) {
 }
 
 (function initHeroWave() {
+  const canvas = document.querySelector('[data-hero-warp]');
   const toggle = document.querySelector('[data-wave-toggle]');
-  if (!toggle) return;
-  const hero = toggle.closest('.home-hero');
+  const hero = (canvas || toggle)?.closest('.home-hero');
+  if (!hero || !canvas) return;
+
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let inView = !('IntersectionObserver' in window);
   let paused = false;
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  let rafId = 0;
+  let lastTime = 0;
+  let elapsed = 0;
+  let lanes = [];
 
-  function syncMotion() {
-    hero.toggleAttribute('data-wave-running', inView && !document.hidden && !paused && !motion.matches);
-    toggle.hidden = motion.matches;
-    toggle.setAttribute('aria-label', paused ? 'Play background animation' : 'Pause background animation');
-    toggle.firstElementChild.classList.toggle('bi-play-fill', paused);
-    toggle.firstElementChild.classList.toggle('bi-pause-fill', !paused);
+  // Deterministic pseudo-random helper for consistent, balanced ray & streak distribution
+  function seeded(seed) {
+    const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+    return x - Math.floor(x);
   }
 
-  toggle.addEventListener('click', () => {
-    paused = !paused;
-    syncMotion();
-  });
+  // Build symmetric perspective lanes fanning from center horizon toward bottom & lower sides
+  function buildLanes() {
+    lanes = [];
+    const vx = width * 0.5;
+    const vy = height * 0.4;
+    const reach = Math.hypot(width, height) * 0.94;
+    const innerR = Math.min(width, height) * 0.045;
+    const halfCount = 11;
+
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < halfCount; i++) {
+        const frac = i / (halfCount - 1);
+        // Concentrate luminous rays along dramatic diagonal flanks while keeping center light
+        const angled = Math.pow(frac, 0.88);
+        const offsetFromCenter = 0.045 * Math.PI + angled * 0.39 * Math.PI;
+        const theta = Math.PI * 0.5 + side * offsetFromCenter + (seeded(i * 7 + side) - 0.5) * 0.018;
+        const dirX = Math.cos(theta);
+        const dirY = Math.sin(theta);
+
+        const sx = vx + dirX * innerR;
+        const sy = vy + dirY * innerR;
+        const ex = vx + dirX * reach;
+        const ey = vy + dirY * reach;
+        const cx = vx + dirX * reach * 0.44 + dirX * Math.abs(dirX) * reach * 0.075;
+        const cy = vy + dirY * reach * 0.33;
+
+        const isPrimary = i % 2 === 1;
+        lanes.push({
+          sx, sy, cx, cy, ex, ey,
+          baseWidth: isPrimary ? 1.55 : 0.95,
+          laneAlpha: isPrimary ? 0.24 : 0.13,
+          pulsePhase: seeded(i * 19 + side * 3) * Math.PI * 2,
+        });
+      }
+    }
+  }
+
+  function pointOnLane(lane, t) {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * lane.sx + 2 * mt * t * lane.cx + t * t * lane.ex,
+      y: mt * mt * lane.sy + 2 * mt * t * lane.cy + t * t * lane.ey,
+    };
+  }
+
+  const streaks = Array.from({ length: 44 }, (_, idx) => ({
+    laneIdx: idx % 22,
+    progress: (idx / 44) * 1.25,
+    speed: 0.42 + seeded(idx + 11) * 0.56,
+    length: 0.15 + seeded(idx + 37) * 0.19,
+    width: 1.45 + seeded(idx + 53) * 1.95,
+    brightness: 0.65 + seeded(idx + 71) * 0.35,
+  }));
+
+  function resize() {
+    const rect = hero.getBoundingClientRect();
+    width = Math.max(1, Math.round(rect.width));
+    height = Math.max(1, Math.round(rect.height));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildLanes();
+  }
+
+  function drawFrame(timeSec) {
+    ctx.clearRect(0, 0, width, height);
+
+    const light = document.documentElement.dataset.theme === 'light';
+    const vx = width * 0.5;
+    const vy = height * 0.4;
+
+    // 1. Atmospheric horizon glow
+    ctx.globalCompositeOperation = 'source-over';
+    const glowRadius = Math.max(width, height) * 0.6;
+    const horizonGlow = ctx.createRadialGradient(vx, vy + height * 0.05, 0, vx, vy + height * 0.05, glowRadius);
+    if (light) {
+      horizonGlow.addColorStop(0, 'rgba(37, 145, 255, 0.16)');
+      horizonGlow.addColorStop(0.32, 'rgba(14, 165, 233, 0.07)');
+      horizonGlow.addColorStop(0.68, 'rgba(29, 111, 232, 0.02)');
+      horizonGlow.addColorStop(1, 'rgba(246, 249, 254, 0)');
+    } else {
+      horizonGlow.addColorStop(0, 'rgba(36, 162, 255, 0.24)');
+      horizonGlow.addColorStop(0.28, 'rgba(20, 118, 232, 0.11)');
+      horizonGlow.addColorStop(0.64, 'rgba(6, 40, 96, 0.035)');
+      horizonGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    }
+    ctx.fillStyle = horizonGlow;
+    ctx.fillRect(0, 0, width, height);
+
+    // 2. Persistent glowing perspective lanes
+    ctx.globalCompositeOperation = light ? 'source-over' : 'lighter';
+    ctx.lineCap = 'round';
+    for (const lane of lanes) {
+      const shimmer = 0.84 + 0.16 * Math.sin(timeSec * 1.6 + lane.pulsePhase);
+      const grad = ctx.createLinearGradient(lane.sx, lane.sy, lane.ex, lane.ey);
+      if (light) {
+        grad.addColorStop(0, 'rgba(29, 111, 232, 0)');
+        grad.addColorStop(0.18, `rgba(29, 111, 232, ${(lane.laneAlpha * 0.45 * shimmer).toFixed(3)})`);
+        grad.addColorStop(0.7, `rgba(14, 145, 235, ${(lane.laneAlpha * 0.78 * shimmer).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(29, 111, 232, ${(lane.laneAlpha * 0.36 * shimmer).toFixed(3)})`);
+      } else {
+        grad.addColorStop(0, 'rgba(30, 148, 255, 0)');
+        grad.addColorStop(0.18, `rgba(38, 164, 255, ${(lane.laneAlpha * 0.65 * shimmer).toFixed(3)})`);
+        grad.addColorStop(0.7, `rgba(74, 198, 255, ${(lane.laneAlpha * 1.15 * shimmer).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(34, 152, 255, ${(lane.laneAlpha * 0.55 * shimmer).toFixed(3)})`);
+      }
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = lane.baseWidth * 3.4;
+      ctx.beginPath();
+      ctx.moveTo(lane.sx, lane.sy);
+      ctx.quadraticCurveTo(lane.cx, lane.cy, lane.ex, lane.ey);
+      ctx.stroke();
+
+      ctx.lineWidth = lane.baseWidth * 0.9;
+      ctx.stroke();
+    }
+
+    // 3. High-speed perspective energy streaks
+    for (const s of streaks) {
+      const lane = lanes[s.laneIdx % lanes.length];
+      if (!lane) continue;
+
+      const uHead = Math.pow(Math.max(0, s.progress), 1.85);
+      if (uHead <= 0.02 || uHead >= 1.32) continue;
+
+      const dynamicLen = s.length * (0.28 + 0.95 * Math.min(uHead, 1));
+      const uTail = Math.max(0.01, uHead - dynamicLen);
+      const fadeIn = Math.min(1, uHead / 0.22);
+      const fadeOut = uHead > 1.04 ? Math.max(0, 1 - (uHead - 1.04) / 0.26) : 1;
+      const intensity = fadeIn * fadeOut * s.brightness;
+      if (intensity <= 0.02) continue;
+
+      const pTail = pointOnLane(lane, Math.min(uTail, 1.15));
+      const pHead = pointOnLane(lane, Math.min(uHead, 1.15));
+
+      const segGrad = ctx.createLinearGradient(pTail.x, pTail.y, pHead.x, pHead.y);
+      if (light) {
+        segGrad.addColorStop(0, 'rgba(29, 111, 232, 0)');
+        segGrad.addColorStop(0.45, `rgba(29, 111, 232, ${(0.42 * intensity).toFixed(3)})`);
+        segGrad.addColorStop(0.85, `rgba(14, 165, 233, ${(0.76 * intensity).toFixed(3)})`);
+        segGrad.addColorStop(1, `rgba(56, 189, 248, ${(0.88 * intensity).toFixed(3)})`);
+      } else {
+        segGrad.addColorStop(0, 'rgba(24, 138, 255, 0)');
+        segGrad.addColorStop(0.45, `rgba(48, 178, 255, ${(0.58 * intensity).toFixed(3)})`);
+        segGrad.addColorStop(0.85, `rgba(104, 214, 255, ${(0.88 * intensity).toFixed(3)})`);
+        segGrad.addColorStop(1, `rgba(196, 240, 255, ${(0.86 * intensity).toFixed(3)})`);
+      }
+
+      const steps = 6;
+      ctx.beginPath();
+      ctx.moveTo(pTail.x, pTail.y);
+      for (let k = 1; k <= steps; k++) {
+        const pt = pointOnLane(lane, Math.min(uTail + (uHead - uTail) * (k / steps), 1.15));
+        ctx.lineTo(pt.x, pt.y);
+      }
+
+      // Soft neon bloom around streak
+      ctx.strokeStyle = segGrad;
+      ctx.lineWidth = s.width * (4.2 + uHead * 2.2);
+      ctx.globalAlpha = light ? 0.16 : 0.26;
+      ctx.stroke();
+
+      // Bright laser core
+      ctx.lineWidth = s.width * (0.9 + uHead * 0.55);
+      ctx.globalAlpha = light ? 0.78 : 0.86;
+      ctx.stroke();
+
+      // Hot leading tip
+      const uTipStart = uTail + (uHead - uTail) * 0.68;
+      const pTipStart = pointOnLane(lane, Math.min(uTipStart, 1.15));
+      ctx.beginPath();
+      ctx.moveTo(pTipStart.x, pTipStart.y);
+      for (let k = 1; k <= 3; k++) {
+        const pt = pointOnLane(lane, Math.min(uTipStart + (uHead - uTipStart) * (k / 3), 1.15));
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.strokeStyle = light
+        ? `rgba(14, 165, 233, ${(0.72 * intensity).toFixed(3)})`
+        : `rgba(216, 244, 255, ${(0.76 * intensity).toFixed(3)})`;
+      ctx.lineWidth = s.width * 0.45;
+      ctx.globalAlpha = 1;
+      ctx.stroke();
+    }
+
+    // 4. Soft center-text readability vignette + bottom edge blend
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    const centerMask = ctx.createRadialGradient(vx, vy * 0.92, 0, vx, vy * 0.92, Math.min(width, height) * 0.44);
+    if (light) {
+      centerMask.addColorStop(0, 'rgba(246, 249, 254, 0.72)');
+      centerMask.addColorStop(0.6, 'rgba(246, 249, 254, 0.28)');
+      centerMask.addColorStop(1, 'rgba(246, 249, 254, 0)');
+    } else {
+      centerMask.addColorStop(0, 'rgba(0, 0, 0, 0.48)');
+      centerMask.addColorStop(0.6, 'rgba(0, 0, 0, 0.18)');
+      centerMask.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    }
+    ctx.fillStyle = centerMask;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  function tick(now) {
+    const dt = lastTime ? Math.min((now - lastTime) / 1000, 0.05) : 0.016;
+    lastTime = now;
+    elapsed += dt;
+
+    for (let i = 0; i < streaks.length; i++) {
+      const s = streaks[i];
+      s.progress += s.speed * dt;
+      if (s.progress > 1.3) {
+        s.progress = -0.04 - seeded(elapsed * 13 + i) * 0.14;
+        s.laneIdx = (s.laneIdx + 3) % lanes.length;
+      }
+    }
+
+    drawFrame(elapsed);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function syncMotion() {
+    const running = inView && !document.hidden && !paused && !motion.matches;
+    hero.toggleAttribute('data-wave-running', running);
+
+    if (toggle) {
+      toggle.hidden = motion.matches;
+      toggle.setAttribute('aria-label', paused ? 'Play background animation' : 'Pause background animation');
+      toggle.firstElementChild.classList.toggle('bi-play-fill', paused);
+      toggle.firstElementChild.classList.toggle('bi-pause-fill', !paused);
+    }
+
+    cancelAnimationFrame(rafId);
+    rafId = 0;
+    lastTime = 0;
+
+    if (running) {
+      rafId = requestAnimationFrame(tick);
+    } else {
+      drawFrame(elapsed);
+    }
+  }
+
+  if (toggle) {
+    toggle.addEventListener('click', () => {
+      paused = !paused;
+      syncMotion();
+    });
+  }
+
+  if ('ResizeObserver' in window) {
+    new ResizeObserver(() => {
+      resize();
+      if (!rafId) drawFrame(elapsed);
+    }).observe(hero);
+  } else {
+    window.addEventListener('resize', () => {
+      resize();
+      if (!rafId) drawFrame(elapsed);
+    }, { passive: true });
+  }
+
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(([entry]) => {
       inView = entry.isIntersecting;
       syncMotion();
     }).observe(hero);
   }
+
   motion.addEventListener('change', syncMotion);
   document.addEventListener('visibilitychange', syncMotion);
+  new MutationObserver(() => {
+    if (!rafId) drawFrame(elapsed);
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  resize();
   syncMotion();
 })();
 
