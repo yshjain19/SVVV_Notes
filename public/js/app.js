@@ -128,7 +128,6 @@
     '.feature-card',
     '.step-card',
     '.note-card',
-    '.subject-pill',
     '.faq-card',
     '.about-card',
     '.contact-card',
@@ -281,6 +280,45 @@ if (flashAlerts.length) {
     }
   }, 5000);
 }
+
+(function initSubjectOrbit() {
+  const orbit = document.querySelector('[data-subject-orbit]');
+  if (!orbit) return;
+
+  const scene = orbit.querySelector('[data-orbit-scene]');
+  const toggle = orbit.querySelector('[data-orbit-toggle]');
+  const wideViewport = window.matchMedia('(min-width: 640px)');
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let inView = !('IntersectionObserver' in window);
+  let paused = false;
+
+  function syncMotion() {
+    const canMove = wideViewport.matches && !motion.matches;
+    orbit.toggleAttribute('data-orbit-running', canMove && inView && !document.hidden && !paused);
+    toggle.hidden = !canMove;
+    toggle.textContent = paused ? 'Resume orbit' : 'Pause orbit';
+  }
+
+  toggle.addEventListener('click', () => {
+    paused = !paused;
+    syncMotion();
+  });
+
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      syncMotion();
+    });
+    observer.observe(scene);
+  }
+
+  for (const preference of [wideViewport, motion]) {
+    if (preference.addEventListener) preference.addEventListener('change', syncMotion);
+    else preference.addListener(syncMotion);
+  }
+  document.addEventListener('visibilitychange', syncMotion);
+  syncMotion();
+})();
 
 (function initAmbientVideo() {
   const video = document.querySelector('[data-ambient-video]');

@@ -57,7 +57,7 @@
 
   <!-- Hero Section -->
   <section class="hero motion-banner">
-    <%- include('partials/ambient-video', { lightSrc: '/videos/study-light.mp4', darkSrc: '/videos/study-light.mp4' }) %>
+    <%- include('partials/ambient-video', { lightSrc: '/videos/hero-blue-wave.mp4', darkSrc: '/videos/hero-blue-wave.mp4' }) %>
     <div class="container position-relative">
       <div class="row align-items-center gy-4 gx-lg-5">
         <div class="col-md-7">
@@ -265,37 +265,64 @@
   </section>
 
   <!-- Explore by Subject Section -->
-  <section class="section-pad section-tint">
+  <section class="section-pad section-tint subject-section" aria-labelledby="subject-section-title">
     <div class="container">
       <div class="section-heading text-center">
         <span class="section-kicker">EXPLORE BY SUBJECT</span>
-        <h2>Your next study session<br />starts here.</h2>
+        <h2 id="subject-section-title">Your next study session<br />starts here.</h2>
       </div>
-      <div class="subject-grid mt-4">
-        <% if (typeof activeSubjects !=='undefined' && activeSubjects && activeSubjects.length) { %>
-          <% const iconMap={ 'dbms' : 'database' , 'sql' : 'database' , 'computer networks' : 'diagram-2' , 'cn'
-            : 'diagram-2' , 'data structures' : 'diagram-3' , 'fds' : 'diagram-3' , 'operating system' : 'cpu' , 'os'
-            : 'cpu' , 'artificial intelligence' : 'robot' , 'ai' : 'robot' , 'data science' : 'graph-up'
-            , 'theory of computation' : 'braces' , 'toc' : 'braces' , 'oops' : 'code-slash' , 'c++' : 'code-slash'
-            , 'physics' : 'activity' , 'mathematics-1' : 'calculator' , 'mathematics-2' : 'calculator' , 'm-1'
-            : 'calculator' , 'm-2' : 'calculator' , }; function getIcon(name) { const norm=name.toLowerCase().trim();
-            for (const [key, value] of Object.entries(iconMap)) { if (norm.includes(key)) return value; }
-            return 'journal-text' ; } %>
-            <% activeSubjects.forEach((subject, i)=> { %>
-              <a href="/notes?q=<%= encodeURIComponent(subject.name) %>" class="subject-pill">
-                <span class="subject-icon s<%= i % 8 %>">
-                  <i class="bi bi-<%= getIcon(subject.name) %>"></i>
-                </span>
-                <span>
-                  <%= subject.name %>
-                </span>
-                <i class="bi bi-arrow-up-right"></i>
-              </a>
-              <% }) %>
-                <% } else { %>
-                  <p class="text-center text-muted">No subjects found with notes.</p>
-                  <% } %>
-      </div>
+      <% if (typeof activeSubjects !== 'undefined' && activeSubjects?.length) { %>
+        <%
+          const iconRules = [
+            [/dbms|database|\bsql\b/, 'database'],
+            [/computer networks|^cn$/, 'diagram-2'],
+            [/data structures|^fds$/, 'diagram-3'],
+            [/operating system|^os$/, 'cpu'],
+            [/artificial intelligence|^ai$|machine learning/, 'robot'],
+            [/data science/, 'graph-up'],
+            [/theory of computation|^toc$/, 'braces'],
+            [/oop|c\+\+|java|python|software|web development/, 'code-slash'],
+            [/physics/, 'activity'],
+            [/math|^m-[12]$/, 'calculator'],
+          ];
+          const outerCount = activeSubjects.length <= 4 ? 0 : Math.ceil(activeSubjects.length * 2 / 3);
+          const rings = [
+            { name: 'outer', subjects: activeSubjects.slice(0, outerCount), offset: -90 },
+            { name: 'inner', subjects: activeSubjects.slice(outerCount), offset: -50 },
+          ];
+        %>
+        <div class="subject-orbit" data-subject-orbit>
+          <button class="subject-orbit-toggle btn btn-outline-primary btn-sm" type="button" hidden data-orbit-toggle>
+            Pause orbit
+          </button>
+          <div class="subject-orbit-scene" data-orbit-scene>
+            <div class="subject-orbit-hub" aria-hidden="true">
+              <img src="/images/logo-icon.svg" alt="" width="36" height="36" />
+            </div>
+            <% for (const ring of rings) { if (ring.subjects.length) { %>
+              <ul class="subject-orbit-ring subject-orbit-ring--<%= ring.name %>" role="list">
+                <% ring.subjects.forEach((subject, index) => {
+                  const angle = ring.offset + index * 360 / ring.subjects.length;
+                  const icon = iconRules.find(([pattern]) => pattern.test(subject.name.toLowerCase().trim()))?.[1] || 'journal-text';
+                %>
+                  <li class="subject-orbit-slot" style="--slot-angle: <%= angle %>deg">
+                    <div class="subject-orbit-position">
+                      <div class="subject-orbit-counterspin">
+                        <a href="/notes?q=<%= encodeURIComponent(subject.name) %>" class="subject-orbit-link">
+                          <i class="bi bi-<%= icon %>" aria-hidden="true"></i>
+                          <span><%= subject.name %></span>
+                        </a>
+                      </div>
+                    </div>
+                  </li>
+                <% }); %>
+              </ul>
+            <% } } %>
+          </div>
+        </div>
+      <% } else { %>
+        <p class="text-center text-muted mt-4">No subjects found with notes.</p>
+      <% } %>
     </div>
   </section>
 
