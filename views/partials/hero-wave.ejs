@@ -1,0 +1,23 @@
+<svg class="hero-wave" viewBox="0 0 1440 520" preserveAspectRatio="xMidYMax slice" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="hero-wave-fade" x2="0%" y2="100%">
+      <stop stop-color="white" stop-opacity="0" offset="0%" />
+      <stop stop-color="white" offset="50%" />
+      <stop stop-color="white" stop-opacity=".45" offset="100%" />
+    </linearGradient>
+    <mask id="hero-wave-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="1440" height="520">
+      <rect width="1440" height="520" fill="url(#hero-wave-fade)" />
+    </mask>
+  </defs>
+  <g mask="url(#hero-wave-mask)">
+    <% for (let lane = -7; lane <= 7; lane++) {
+      const path = `M ${720 + lane * 10} 48 C ${840 + lane * 26} 135, ${510 + lane * 47} 175, ${670 + lane * 74} 284 S ${820 + lane * 111} 415, ${660 + lane * 133} 548`;
+    %>
+      <path class="hero-wave-lane" d="<%= path %>" />
+      <path class="hero-wave-pulse" d="<%= path %>" pathLength="100" style="--wave-offset: <%= lane * .43 %>s" />
+    <% } %>
+  </g>
+</svg>
+<button class="ambient-video-toggle" type="button" data-wave-toggle aria-label="Pause background animation" hidden>
+  <i class="bi bi-pause-fill" aria-hidden="true"></i>
+</button>

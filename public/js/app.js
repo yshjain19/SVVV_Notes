@@ -281,22 +281,120 @@ if (flashAlerts.length) {
   }, 5000);
 }
 
+(function initHeroWave() {
+  const toggle = document.querySelector('[data-wave-toggle]');
+  if (!toggle) return;
+  const hero = toggle.closest('.home-hero');
+  const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let inView = !('IntersectionObserver' in window);
+  let paused = false;
+
+  function syncMotion() {
+    hero.toggleAttribute('data-wave-running', inView && !document.hidden && !paused && !motion.matches);
+    toggle.hidden = motion.matches;
+    toggle.setAttribute('aria-label', paused ? 'Play background animation' : 'Pause background animation');
+    toggle.firstElementChild.classList.toggle('bi-play-fill', paused);
+    toggle.firstElementChild.classList.toggle('bi-pause-fill', !paused);
+  }
+
+  toggle.addEventListener('click', () => {
+    paused = !paused;
+    syncMotion();
+  });
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      syncMotion();
+    }).observe(hero);
+  }
+  motion.addEventListener('change', syncMotion);
+  document.addEventListener('visibilitychange', syncMotion);
+  syncMotion();
+})();
+
 (function initSubjectOrbit() {
   const orbit = document.querySelector('[data-subject-orbit]');
   if (!orbit) return;
 
   const scene = orbit.querySelector('[data-orbit-scene]');
   const toggle = orbit.querySelector('[data-orbit-toggle]');
+  const hub = scene.querySelector('.subject-orbit-hub');
+  const beamLines = scene.querySelectorAll('.subject-orbit-beam line');
   const wideViewport = window.matchMedia('(min-width: 640px)');
+  const supportsOrbit = CSS.supports('left', 'calc(1px * cos(0deg))');
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let inView = !('IntersectionObserver' in window);
   let paused = false;
+  let connected;
+  let beamFrame = 0;
+  let navigationTimer = 0;
+
+  function drawBeam() {
+    if (!connected) return;
+    const origin = scene.getBoundingClientRect();
+    const logo = hub.getBoundingClientRect();
+    const target = connected.getBoundingClientRect();
+    for (const line of beamLines) {
+      line.setAttribute('x1', logo.left + logo.width / 2 - origin.left);
+      line.setAttribute('y1', logo.top + logo.height / 2 - origin.top);
+      line.setAttribute('x2', target.left + target.width / 2 - origin.left);
+      line.setAttribute('y2', target.top + target.height / 2 - origin.top);
+    }
+    if (orbit.hasAttribute('data-orbit-running')) beamFrame = requestAnimationFrame(drawBeam);
+  }
+
+  function connect(link) {
+    cancelAnimationFrame(beamFrame);
+    connected?.classList.remove('is-connected');
+    connected = link;
+    scene.toggleAttribute('data-beam-active', Boolean(link));
+    if (link) {
+      link.classList.add('is-connected');
+      drawBeam();
+    }
+  }
+
+  for (const link of scene.querySelectorAll('.subject-orbit-link')) {
+    link.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse' && !navigationTimer) connect(link);
+    });
+    link.addEventListener('pointerleave', () => {
+      if (connected === link && !navigationTimer && !link.matches(':focus-visible')) connect(null);
+    });
+    link.addEventListener('focus', () => {
+      if (!navigationTimer && link.matches(':focus-visible')) connect(link);
+    });
+    link.addEventListener('blur', () => {
+      if (connected === link && !navigationTimer && !link.matches(':hover')) connect(null);
+    });
+    link.addEventListener('click', (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey ||
+          event.metaKey || event.shiftKey || motion.matches) return;
+      event.preventDefault();
+      window.clearTimeout(navigationTimer);
+      connect(link);
+      navigationTimer = window.setTimeout(() => {
+        navigationTimer = 0;
+        connect(null);
+        window.location.assign(link.href);
+      }, 360);
+    });
+  }
+  window.addEventListener('pagehide', () => {
+    window.clearTimeout(navigationTimer);
+    navigationTimer = 0;
+    connect(null);
+  });
 
   function syncMotion() {
-    const canMove = wideViewport.matches && !motion.matches;
+    const canMove = supportsOrbit && wideViewport.matches && !motion.matches;
     orbit.toggleAttribute('data-orbit-running', canMove && inView && !document.hidden && !paused);
     toggle.hidden = !canMove;
     toggle.textContent = paused ? 'Resume orbit' : 'Pause orbit';
+    if (connected) {
+      cancelAnimationFrame(beamFrame);
+      drawBeam();
+    }
   }
 
   toggle.addEventListener('click', () => {
@@ -317,6 +415,7 @@ if (flashAlerts.length) {
     else preference.addListener(syncMotion);
   }
   document.addEventListener('visibilitychange', syncMotion);
+  window.addEventListener('resize', syncMotion, { passive: true });
   syncMotion();
 })();
 

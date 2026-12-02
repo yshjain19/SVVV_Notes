@@ -2615,7 +2615,6 @@ main {
   border-bottom-color: rgba(78, 171, 255, 0.14);
 }
 
-.hero::before,
 .page-hero::before {
   content: '';
   position: absolute;
@@ -2631,28 +2630,60 @@ main {
   animation: electric-hero-aura 6s ease-in-out infinite alternate;
 }
 
-.hero::after {
-  content: '';
-  background: url('/videos/hero-blue-wave.webp') center bottom / cover no-repeat;
+.home-hero {
+  background: #000 !important;
 }
 
-.hero::after,
-.hero .ambient-video {
+.home-hero .home-hero-row {
+  margin-inline: auto;
+  max-width: 76rem;
+}
+
+@media (min-width: 992px) {
+  .hero.home-hero h1 {
+    font-size: clamp(3.35rem, 5.1vw, 4.5rem);
+    line-height: 1;
+    text-wrap: initial;
+  }
+}
+
+.hero-wave {
   position: absolute;
   z-index: -1;
   inset: auto 0 0;
   width: 100%;
-  height: min(76%, 36rem);
-  opacity: 0.78 !important;
-  mix-blend-mode: screen;
-  filter: none;
-  object-position: center bottom;
-  mask-image: linear-gradient(to bottom, transparent, #000 45%, #000);
+  height: min(70%, 30rem);
   pointer-events: none;
 }
 
-.hero:has(.ambient-video.is-ready)::after {
-  visibility: hidden;
+.hero-wave path {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.hero-wave-lane {
+  stroke: #174d79;
+  stroke-width: 1.25;
+  opacity: .58;
+}
+
+.hero-wave-pulse {
+  stroke: #65bfff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 13 87;
+  stroke-dashoffset: 100;
+  opacity: .64;
+  animation: hero-wave-flow 6.5s linear infinite paused;
+  animation-delay: calc(-4s + var(--wave-offset));
+}
+
+.home-hero[data-wave-running] .hero-wave-pulse {
+  animation-play-state: running;
+}
+
+@keyframes hero-wave-flow {
+  to { stroke-dashoffset: 0; }
 }
 
 .hero .container,
@@ -2721,7 +2752,7 @@ main {
 
 /* Subject links stay in reading order and become a static, tappable layout on phones. */
 .subject-section {
-  background: radial-gradient(ellipse at 50% 62%, rgba(24, 109, 202, 0.13), transparent 38rem), var(--section-bg);
+  background: #000;
 }
 
 .subject-orbit {
@@ -2735,6 +2766,7 @@ main {
 }
 
 .subject-orbit-scene {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 0.65rem;
@@ -2752,6 +2784,7 @@ main {
 
 .subject-orbit-hub,
 .subject-orbit-link {
+  position: relative;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -2761,6 +2794,7 @@ main {
 }
 
 .subject-orbit-hub {
+  z-index: 2;
   width: 5rem;
   margin-bottom: 0.5rem;
   background: radial-gradient(circle, #11375B, #030912 74%);
@@ -2774,7 +2808,7 @@ main {
   gap: 0.25rem;
   padding: 0.5rem;
   color: #DBEEFF;
-  background: radial-gradient(circle at 50% 18%, #102B45, #060E1B 77%);
+  background: radial-gradient(circle at 36% 22%, #102235, #03060A 74%);
   text-align: center;
   text-decoration: none;
   line-height: 1.08;
@@ -2791,7 +2825,8 @@ main {
 }
 
 .subject-orbit-link:hover,
-.subject-orbit-link:focus-visible {
+.subject-orbit-link:focus-visible,
+.subject-orbit-link.is-connected {
   color: #FFF;
   border-color: #83D8FF;
   box-shadow: 0 0 18px rgba(48, 166, 255, 0.38);
@@ -2802,6 +2837,41 @@ main {
   outline-offset: 3px;
 }
 
+.subject-orbit-beam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .16s ease;
+}
+
+.subject-orbit-scene[data-beam-active] .subject-orbit-beam {
+  opacity: 1;
+}
+
+.subject-orbit-beam line {
+  stroke: #168bff;
+  stroke-width: 5;
+  opacity: .7;
+  filter: drop-shadow(0 0 6px #249aff);
+}
+
+.subject-orbit-beam [data-orbit-beam-core] {
+  stroke: #c1ecff;
+  stroke-width: 1.6;
+  opacity: 1;
+  filter: none;
+}
+
+@property --orbit-phase {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
+@supports (left: calc(1px * cos(0deg))) {
 @media (min-width: 640px) {
   .subject-orbit-toggle:not([hidden]) {
     display: inline-block;
@@ -2817,78 +2887,82 @@ main {
     position: relative;
     display: grid;
     place-items: center;
-    aspect-ratio: 1;
+    aspect-ratio: 1.18;
   }
 
-  .subject-orbit[data-orbit-running] .subject-orbit-scene:not(:focus-within) {
+  .subject-orbit[data-orbit-running] .subject-orbit-scene {
     --orbit-play: running;
-  }
-
-  .subject-orbit-scene:has(.subject-orbit-link:hover) {
-    --orbit-play: paused !important;
   }
 
   .subject-orbit-scene::before {
     content: '';
     position: absolute;
     width: 94%;
-    aspect-ratio: 1;
+    height: 94%;
     border: 1px dashed rgba(89, 178, 248, 0.13);
     border-radius: 50%;
     pointer-events: none;
   }
 
   .subject-orbit-ring {
-    --orbit-size: 77%;
-    --orbit-time: 70s;
+    --orbit-width: 78%;
+    --orbit-height: 73%;
+    --orbit-time: 54s;
     --orbit-direction: normal;
     position: absolute;
+    inset: 0;
     display: block;
-    width: var(--orbit-size);
-    aspect-ratio: 1;
-    border: 1px solid rgba(89, 178, 248, 0.2);
-    border-radius: 50%;
+    transform: rotate(-10deg);
     pointer-events: none;
     animation: subject-orbit-turn var(--orbit-time) linear infinite var(--orbit-direction);
     animation-play-state: var(--orbit-play);
   }
 
+  .subject-orbit-ring::before {
+    content: '';
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: var(--orbit-width);
+    height: var(--orbit-height);
+    transform: translate(-50%, -50%);
+    border: 1px solid rgba(89, 178, 248, .27);
+    border-radius: 50%;
+    box-shadow: 0 0 13px rgba(33, 123, 206, .09);
+  }
+
   .subject-orbit-ring--inner {
-    --orbit-size: 43%;
-    --orbit-time: 49s;
+    --orbit-width: 41%;
+    --orbit-height: 34%;
+    --orbit-time: 42s;
     --orbit-direction: reverse;
   }
 
   .subject-orbit-slot {
     position: absolute;
     inset: 0;
-    transform: rotate(var(--slot-angle));
   }
 
   .subject-orbit-position {
+    --angle: calc(var(--slot-angle) + var(--orbit-phase));
+    --depth: sin(var(--angle));
     position: absolute;
-    top: 50%;
-    left: 100%;
-    transform: translate(-50%, -50%) rotate(calc(-1 * var(--slot-angle)));
-  }
-
-  .subject-orbit-counterspin {
-    animation: subject-orbit-counterturn var(--orbit-time) linear infinite var(--orbit-direction);
-    animation-play-state: var(--orbit-play);
+    top: calc(50% + var(--orbit-height) / 2 * var(--depth));
+    left: calc(50% + var(--orbit-width) / 2 * cos(var(--angle)));
+    transform: translate(-50%, -50%) rotate(10deg) scale(calc(.93 + var(--depth) * .07));
   }
 
   .subject-orbit-link {
-    --node-size: clamp(5.625rem, 13vw, 6.25rem);
+    --node-size: clamp(5rem, 12.5vw, 5.625rem);
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: .3rem;
+    font-size: .75rem;
     pointer-events: auto;
   }
 }
-
-@keyframes subject-orbit-turn {
-  to { transform: rotate(1turn); }
 }
 
-@keyframes subject-orbit-counterturn {
-  to { transform: rotate(-1turn); }
+@keyframes subject-orbit-turn {
+  to { --orbit-phase: 1turn; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2897,12 +2971,8 @@ main {
   }
 
   .subject-orbit-ring,
-  .subject-orbit-counterspin {
+  .hero-wave-pulse {
     animation: none;
-  }
-
-  .hero:has(.ambient-video.is-ready)::after {
-    visibility: visible;
   }
 }
 
@@ -3616,6 +3686,18 @@ select option {
     padding-block: 5.25rem 5rem;
   }
 
+  .home-hero {
+    text-align: center;
+  }
+
+  .home-hero :is(.eyebrow, h1, .hero-copy, .hero-search) {
+    margin-inline: auto;
+  }
+
+  .home-hero :is(.d-flex, .hero-trust) {
+    justify-content: center;
+  }
+
   .site-beam {
     opacity: 0.1;
   }
@@ -3693,10 +3775,9 @@ select option {
     justify-content: center;
   }
 
-  .hero::after,
-  .hero .ambient-video {
-    height: min(64%, 22rem);
-    opacity: 0.58 !important;
+  .hero-wave {
+    height: min(61%, 21rem);
+    opacity: .8;
   }
 
   .page-hero {

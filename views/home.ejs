@@ -56,11 +56,11 @@
   </style>
 
   <!-- Hero Section -->
-  <section class="hero motion-banner">
-    <%- include('partials/ambient-video', { lightSrc: '/videos/hero-blue-wave.mp4', darkSrc: '/videos/hero-blue-wave.mp4' }) %>
+  <section class="hero motion-banner home-hero">
+    <%- include('partials/hero-wave') %>
     <div class="container position-relative">
-      <div class="row align-items-center gy-4 gx-lg-5">
-        <div class="col-md-7">
+      <div class="row align-items-center gx-lg-5 home-hero-row">
+        <div class="col-lg-7">
           <div class="eyebrow"><span></span>SVVV_Notes — Built by students, for students</div>
           <h1>Your college notes on <span>SVVV_Notes.</span></h1>
           <p class="hero-copy">
@@ -81,7 +81,7 @@
             <span><i class="bi bi-check2-circle"></i> PDF resources only</span>
           </div>
         </div>
-        <div class="col-md-5 d-none d-md-block" aria-hidden="true">
+        <div class="col-lg-5 d-none d-lg-block" aria-hidden="true">
           <div class="hero-visual">
             <span class="study-orbit study-orbit-one"></span>
             <span class="study-orbit study-orbit-two"></span>
@@ -293,6 +293,10 @@
             Pause orbit
           </button>
           <div class="subject-orbit-scene" data-orbit-scene>
+            <svg class="subject-orbit-beam" aria-hidden="true" focusable="false">
+              <line />
+              <line data-orbit-beam-core />
+            </svg>
             <div class="subject-orbit-hub" aria-hidden="true">
               <img src="/images/logo-icon.svg" alt="" width="36" height="36" />
             </div>
@@ -304,12 +308,10 @@
                 %>
                   <li class="subject-orbit-slot" style="--slot-angle: <%= angle %>deg">
                     <div class="subject-orbit-position">
-                      <div class="subject-orbit-counterspin">
                         <a href="/notes?q=<%= encodeURIComponent(subject.name) %>" class="subject-orbit-link">
                           <i class="bi bi-<%= icon %>" aria-hidden="true"></i>
                           <span><%= subject.name %></span>
                         </a>
-                      </div>
                     </div>
                   </li>
                 <% }); %>
