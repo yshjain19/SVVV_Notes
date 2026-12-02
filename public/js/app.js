@@ -14,11 +14,11 @@
   function applyTheme(theme) {
     const dark = theme === 'dark';
     if (root.dataset.theme !== theme) root.dataset.theme = theme;
-    const browserColor = dark ? '#0B0F19' : '#2F80ED';
+    const browserColor = dark ? '#02060D' : '#07111F';
     if (metaThemeColor && metaThemeColor.content !== browserColor) {
       metaThemeColor.content = browserColor;
     }
-    const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+    const label = dark ? 'Switch to brighter contrast' : 'Switch to deep black theme';
     toggles.forEach((button) => {
       button.setAttribute('aria-label', label);
       button.title = label;
@@ -89,7 +89,128 @@
   }
 })();
 
-// ── 3. Form Validation & Double-Submit Protection ──
+// ── 3. Electric Interface Motion, Navigation & Pointer Lighting ──
+(function initElectricInterface() {
+  const root = document.documentElement;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const finePointer = window.matchMedia('(pointer: fine)');
+  const currentPath = window.location.pathname.replace(/\/$/, '') || '/';
+
+  // Keep desktop navigation in sync with the current route.
+  document.querySelectorAll('#mainNavbar .nav-link[href]').forEach((link) => {
+    const href = (link.getAttribute('href') || '').replace(/\/$/, '') || '/';
+    const isActive = href === '/' ? currentPath === '/' : currentPath === href || currentPath.startsWith(`${href}/`);
+    link.classList.toggle('active', isActive);
+    if (isActive) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+
+  // Thin luminous progress line makes long library/admin pages easier to scan.
+  const progress = document.querySelector('.site-scroll-progress span');
+  let progressFrame = 0;
+  function updateProgress() {
+    progressFrame = 0;
+    if (!progress) return;
+    const maxScroll = Math.max(document.documentElement.scrollHeight - window.innerHeight, 1);
+    const ratio = Math.min(Math.max(window.scrollY / maxScroll, 0), 1);
+    progress.style.transform = `scaleX(${ratio})`;
+  }
+  function requestProgressUpdate() {
+    if (!progressFrame) progressFrame = window.requestAnimationFrame(updateProgress);
+  }
+  window.addEventListener('scroll', requestProgressUpdate, { passive: true });
+  window.addEventListener('resize', requestProgressUpdate, { passive: true });
+  updateProgress();
+
+  const revealTargets = document.querySelectorAll([
+    '.section-heading',
+    '.partner-card',
+    '.feature-card',
+    '.step-card',
+    '.note-card',
+    '.subject-pill',
+    '.faq-card',
+    '.about-card',
+    '.contact-card',
+    '.upload-card',
+    '.auth-form',
+    '.detail-card',
+    '.profile-panel',
+    '.admin-card',
+    '.empty-state',
+    '.empty-home',
+  ].join(','));
+
+  revealTargets.forEach((element, index) => {
+    element.dataset.reveal = '';
+    element.style.setProperty('--reveal-delay', `${(index % 6) * 65}ms`);
+  });
+
+  if (!reducedMotion.matches && 'IntersectionObserver' in window) {
+    root.classList.add('motion-ready');
+    const revealObserver = new IntersectionObserver((entries, observer) => {
+      entries.forEach((entry) => {
+        if (!entry.isIntersecting) return;
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      });
+    }, { threshold: 0.08, rootMargin: '0px 0px -5% 0px' });
+    revealTargets.forEach((element) => revealObserver.observe(element));
+  } else {
+    revealTargets.forEach((element) => element.classList.add('is-visible'));
+  }
+
+  const surfaces = document.querySelectorAll([
+    '.feature-card',
+    '.note-card',
+    '.step-card',
+    '.faq-card',
+    '.partner-card',
+    '.about-card',
+    '.contact-card',
+    '.upload-card',
+    '.auth-form',
+    '.detail-card',
+    '.profile-panel',
+    '.admin-card',
+  ].join(','));
+
+  if (finePointer.matches && !reducedMotion.matches) {
+    surfaces.forEach((surface) => {
+      surface.addEventListener('pointermove', (event) => {
+        const bounds = surface.getBoundingClientRect();
+        surface.style.setProperty('--spot-x', `${event.clientX - bounds.left}px`);
+        surface.style.setProperty('--spot-y', `${event.clientY - bounds.top}px`);
+        surface.style.setProperty('--spot-opacity', '1');
+      }, { passive: true });
+      surface.addEventListener('pointerleave', () => {
+        surface.style.setProperty('--spot-opacity', '0');
+      }, { passive: true });
+    });
+
+    const cursorGlow = document.querySelector('.site-cursor-glow');
+    let cursorX = 0;
+    let cursorY = 0;
+    let cursorFrame = 0;
+    function paintCursorGlow() {
+      cursorFrame = 0;
+      if (!cursorGlow) return;
+      cursorGlow.style.transform = `translate3d(${cursorX - 224}px, ${cursorY - 224}px, 0)`;
+    }
+    document.addEventListener('pointermove', (event) => {
+      if (!cursorGlow) return;
+      cursorX = event.clientX;
+      cursorY = event.clientY;
+      cursorGlow.classList.add('is-active');
+      if (!cursorFrame) cursorFrame = window.requestAnimationFrame(paintCursorGlow);
+    }, { passive: true });
+    document.documentElement.addEventListener('mouseleave', () => {
+      cursorGlow?.classList.remove('is-active');
+    });
+  }
+})();
+
+// ── 4. Form Validation & Double-Submit Protection ──
 document.querySelectorAll('.needs-validation').forEach((form) =>
   form.addEventListener('submit', (event) => {
     if (!form.checkValidity()) {
@@ -115,7 +236,7 @@ document.querySelectorAll('.needs-validation').forEach((form) =>
   })
 );
 
-// ── 4. Client-Side File Validation (Size & Extension) ──
+// ── 5. Client-Side File Validation (Size & Extension) ──
 document.querySelectorAll('input[type="file"][name="pdf"]').forEach((input) => {
   input.addEventListener('change', () => {
     const file = input.files && input.files[0];
@@ -142,14 +263,14 @@ document.querySelectorAll('input[type="file"][name="pdf"]').forEach((input) => {
   });
 });
 
-// ── 5. Explicit Delete Confirmation ──
+// ── 6. Explicit Delete Confirmation ──
 document.querySelectorAll('form[data-confirm]').forEach((form) =>
   form.addEventListener('submit', (event) => {
     if (!confirm(form.dataset.confirm)) event.preventDefault();
   })
 );
 
-// ── 6. Flash Toast Auto-Dismiss ──
+// ── 7. Flash Toast Auto-Dismiss ──
 const flashAlerts = document.querySelectorAll('.toast-stack .alert');
 if (flashAlerts.length) {
   setTimeout(() => {
