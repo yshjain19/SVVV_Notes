@@ -2683,33 +2683,6 @@ main {
   font-size: clamp(1rem, 1.25vw, 1.16rem);
 }
 
-.hero-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.55rem;
-  margin-bottom: 1.1rem;
-  padding: 0.44rem 0.72rem;
-  border: 1px solid rgba(66, 181, 255, 0.2);
-  background: rgba(4, 14, 25, 0.78);
-  color: #6DCAFF;
-  box-shadow: inset 0 0 18px rgba(44, 161, 255, 0.05);
-}
-
-.hero-status span {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #43BCFF;
-  box-shadow: 0 0 12px rgba(67, 188, 255, 0.95);
-  animation: electric-status 2s ease-out infinite;
-}
-
-.hero-status code {
-  color: inherit;
-  font-size: 0.68rem;
-  letter-spacing: 0.12em;
-}
-
 .page-hero {
   padding-block: clamp(4.6rem, 8vw, 7.4rem);
 }
@@ -3535,22 +3508,6 @@ select option {
   border-top: 1px solid rgba(77, 168, 247, 0.14);
 }
 
-.footer::before {
-  content: 'SVVV NOTES';
-  position: absolute;
-  left: 50%;
-  bottom: -0.29em;
-  width: 100%;
-  overflow: hidden;
-  color: rgba(68, 163, 245, 0.027);
-  font: 800 clamp(5rem, 17vw, 16rem) / 0.72 var(--font-display);
-  letter-spacing: -0.075em;
-  text-align: center;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  pointer-events: none;
-}
-
 .footer .container {
   position: relative;
   z-index: 1;
@@ -3612,11 +3569,6 @@ select option {
 @keyframes electric-hero-aura {
   from { opacity: 0.66; transform: translate(-50%, -50%) scale(0.92); }
   to { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
-}
-
-@keyframes electric-status {
-  0% { box-shadow: 0 0 0 0 rgba(67, 188, 255, 0.62); }
-  75%, 100% { box-shadow: 0 0 0 8px rgba(67, 188, 255, 0); }
 }
 
 @keyframes electric-orbit-pulse {
@@ -3724,8 +3676,7 @@ select option {
     text-align: center;
   }
 
-  .hero .eyebrow,
-  .hero .hero-status {
+  .hero .eyebrow {
     margin-inline: auto;
   }
 
@@ -3775,22 +3726,9 @@ select option {
   .cta-box {
     text-align: left;
   }
-
-  .footer::before {
-    font-size: 23vw;
-  }
 }
 
 @media (max-width: 575.98px) {
-  .hero-status {
-    max-width: 100%;
-  }
-
-  .hero-status code {
-    font-size: 0.6rem;
-    letter-spacing: 0.08em;
-  }
-
   .section-kicker,
   .eyebrow {
     font-size: 0.61rem;
