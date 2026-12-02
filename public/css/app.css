@@ -2674,7 +2674,7 @@ main {
   stroke-dasharray: 23 77;
   stroke-dashoffset: 100;
   opacity: .7;
-  animation: hero-wave-flow 2.4s linear infinite paused;
+  animation: hero-wave-flow .12s linear infinite paused;
   animation-delay: var(--wave-offset);
 }
 
