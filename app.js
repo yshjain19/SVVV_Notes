@@ -27,6 +27,7 @@ if (process.env.NODE_ENV !== "production") {
 const User = require("./models/user");
 const notesRoutes = require("./routes/notes");
 const requestRoutes = require("./routes/requests");
+const chatRoutes = require("./routes/chats");
 const userRoutes = require("./routes/users");
 const adminRoutes = require("./routes/admin");
 
@@ -150,6 +151,7 @@ app.use((req, res, next) => {
 app.use("/", userRoutes);
 app.use("/notes", notesRoutes);
 app.use("/requests", requestRoutes);
+app.use("/chats", chatRoutes);
 app.use("/admin", adminRoutes);
 
 app.get("/", async (req, res, next) => {

@@ -1,0 +1,37 @@
+<% layout('layouts/boilerplate') %>
+<section class="container py-4 py-md-5" aria-labelledby="chats-title">
+  <div class="mx-auto" style="max-width: 760px;">
+    <h1 id="chats-title" class="mb-4">Chats</h1>
+    <form action="/chats" method="GET" class="detail-card mb-4" role="search">
+      <label for="chat-search" class="form-label fw-semibold">Find a member</label>
+      <div class="d-flex gap-2">
+        <input id="chat-search" type="search" name="q" class="form-control" value="<%= q %>" minlength="2" maxlength="80" placeholder="Name or username" required />
+        <button class="btn btn-primary">Search</button>
+      </div>
+    </form>
+    <% if (q) { %>
+      <h2 class="h5">Search results</h2>
+      <% if (results.length) { %>
+        <div class="list-group mb-4">
+          <% for (const user of results) { %>
+            <a class="list-group-item list-group-item-action py-3" href="/chats/<%= user._id %>">
+              <strong><%= user.fullName || user.username %></strong>
+              <% if (user.fullName && user.username) { %><span class="text-secondary ms-2">@<%= user.username %></span><% } %>
+            </a>
+          <% } %>
+        </div>
+      <% } else { %><p class="text-secondary"><%= q.length < 2 ? 'Enter at least two characters.' : 'No matching members found.' %></p><% } %>
+    <% } %>
+    <h2 class="h5">Recent conversations</h2>
+    <% if (threads.length) { %>
+      <div class="list-group">
+        <% for (const {peer, body} of threads) { %>
+          <a class="list-group-item list-group-item-action py-3" href="/chats/<%= peer._id %>">
+            <strong><%= peer.fullName || peer.username %></strong>
+            <span class="d-block small text-secondary text-truncate"><%= body %></span>
+          </a>
+        <% } %>
+      </div>
+    <% } else { %><p class="text-secondary">Search for a member to start a conversation.</p><% } %>
+  </div>
+</section>

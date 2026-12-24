@@ -1,0 +1,30 @@
+<% layout('layouts/boilerplate') %>
+<section class="container py-4 py-md-5" aria-labelledby="chat-title">
+  <div class="detail-card mx-auto" style="max-width: 760px;">
+    <a href="/chats" class="small text-decoration-none"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back to chats</a>
+    <header class="d-flex align-items-center justify-content-between gap-3 border-bottom py-3">
+      <h1 id="chat-title" class="h4 m-0"><%= peer.fullName || peer.username %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/chats/<%= peer._id %>#latest">Latest messages</a>
+    </header>
+    <% if (olderThan) { %><p class="text-center mt-3"><a href="/chats/<%= peer._id %>?before=<%= olderThan %>">Older messages</a></p><% } %>
+    <ol class="list-unstyled d-flex flex-column gap-3 my-3" aria-label="Messages">
+      <% for (const message of messages) { %>
+        <% const mine = String(message.sender) === String(currentUser._id); %>
+        <li class="<%= mine ? 'align-self-end bg-primary-subtle' : 'align-self-start bg-body-tertiary' %> rounded-3 border px-3 py-2" style="max-width: 88%; overflow-wrap: anywhere;">
+          <div class="small text-body-secondary mb-1">
+            <%= mine ? 'You' : (peer.fullName || peer.username) %> ·
+            <time datetime="<%= message.createdAt.toISOString() %>"><%= message.createdAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' }) %> IST</time>
+          </div>
+          <div style="white-space: pre-wrap;"><%= message.body %></div>
+        </li>
+      <% } %>
+    </ol>
+    <% if (!messages.length) { %><p class="text-secondary my-4">No messages yet.</p><% } %>
+    <form id="latest" method="POST" action="/chats/<%= peer._id %>" class="pt-3 border-top">
+      <input type="hidden" name="chatToken" value="<%= chatToken %>" />
+      <label for="chat-message" class="form-label fw-semibold">Message</label>
+      <textarea id="chat-message" name="message" class="form-control" rows="3" maxlength="2000" required></textarea>
+      <button class="btn btn-primary mt-3"><i class="bi bi-send me-1" aria-hidden="true"></i> Send</button>
+    </form>
+  </div>
+</section>
