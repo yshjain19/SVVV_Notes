@@ -58,25 +58,29 @@ function buildNotificationEmail({ eyebrow, title, name, message, details = [], b
   const detailRows = details
     .filter((item) => item && item.label && item.value !== undefined && item.value !== null && item.value !== '')
     .map(
-      (item) => `<tr><td style="padding:8px 12px;color:#64748b;font-size:12px;font-weight:700;text-transform:uppercase;vertical-align:top">${escapeHtml(item.label)}</td><td style="padding:8px 12px;color:#0f172a;font-size:14px;font-weight:600">${escapeHtml(item.value)}</td></tr>`,
+      (item) => `<tr><td style="padding:9px 12px;color:#475569;font-size:13px;vertical-align:top">${escapeHtml(item.label)}</td><td style="padding:9px 12px;color:#0f172a;font-size:14px;font-weight:700;overflow-wrap:anywhere">${escapeHtml(item.value)}</td></tr>`,
     )
     .join('');
 
-  return `<!doctype html><html><body style="margin:0;background:#f4f6f9;font-family:Arial,sans-serif;color:#1e293b">
-  <div style="max-width:600px;margin:28px auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden">
-    <div style="padding:32px 28px;text-align:center;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff">
-      <div style="font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;opacity:.9">${escapeHtml(eyebrow)}</div>
-      <h1 style="margin:10px 0 0;font-size:25px">${escapeHtml(title)}</h1>
-    </div>
-    <div style="padding:30px 28px">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title></head>
+  <body style="margin:0;padding:0;background:#edf2f8;font-family:Arial,sans-serif;color:#0f172a">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#edf2f8"><tr><td align="center" style="padding:24px 12px">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#ffffff" style="max-width:580px;border:1px solid #dbe4ef;border-radius:16px;overflow:hidden">
+    <tr><td bgcolor="#102343" style="padding:24px;color:#fff">
+      <div style="color:#fff;font-size:16px;font-weight:700">SVVV Notes</div>
+      <div style="margin-top:20px;color:#bfd5fc;font-size:13px">${escapeHtml(eyebrow)}</div>
+      <h1 style="margin:6px 0 0;color:#fff;font-size:26px;line-height:1.25">${escapeHtml(title)}</h1>
+    </td></tr>
+    <tr><td style="padding:24px;font-size:16px;line-height:1.5">
       <p style="margin:0 0 14px">Hello <strong>${escapeHtml(name || 'Student')}</strong>,</p>
       <p style="margin:0 0 20px;color:#475569;line-height:1.65">${escapeHtml(message)}</p>
-      ${detailRows ? `<table role="presentation" style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">${detailRows}</table>` : ''}
-      ${buttonText ? `<div style="text-align:center;margin:26px 0 8px"><a href="${escapeHtml(safeUrl)}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:13px 24px;border-radius:9px;font-weight:700">${escapeHtml(buttonText)}</a></div>` : ''}
-      ${footer ? `<p style="margin:24px 0 0;color:#64748b;font-size:12px;line-height:1.5">${escapeHtml(footer)}</p>` : ''}
-    </div>
-    <div style="padding:18px 28px;text-align:center;background:#f8fafc;color:#94a3b8;font-size:11px">SVVV Notes · ${new Date().getFullYear()}</div>
-  </div></body></html>`;
+      ${detailRows ? `<table cellpadding="0" cellspacing="0" width="100%" bgcolor="#f3f6fb" style="border:1px solid #dbe4ef;border-radius:8px">${detailRows}</table>` : ''}
+      ${buttonText ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td bgcolor="#1746ad" style="border-radius:8px"><a href="${escapeHtml(safeUrl)}" style="display:inline-block;border:1px solid #1746ad;border-radius:8px;color:#fff;text-decoration:none;padding:12px 20px;font-weight:700">${escapeHtml(buttonText)}</a></td></tr></table>
+      <p style="margin:16px 0 0;color:#475569;font-size:13px">If the button doesn’t open, use this link:<br><a href="${escapeHtml(safeUrl)}" style="color:#1746ad;word-break:break-all">${escapeHtml(safeUrl.replace(/^https?:\/\//i, ''))}</a></p>` : ''}
+      ${footer ? `<p style="margin:20px 0 0;color:#475569;font-size:13px;line-height:1.5">${escapeHtml(footer)}</p>` : ''}
+    </td></tr>
+    <tr><td bgcolor="#f3f6fb" style="padding:16px 24px;border-top:1px solid #dbe4ef;color:#475569;font-size:12px">SVVV Notes · ${new Date().getFullYear()}</td></tr>
+  </table></td></tr></table></body></html>`;
 }
 
 /**
