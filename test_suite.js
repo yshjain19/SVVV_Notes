@@ -159,6 +159,12 @@ test("Email Service: Note request broadcast functions are exported and callable"
   const emailService = require("./utils/emailService");
   assert.strictEqual(typeof emailService.sendNoteRequestBroadcastEmail, "function");
   assert.strictEqual(typeof emailService.broadcastNoteRequest, "function");
+  assert.strictEqual(typeof emailService.sendAccountActivityEmail, "function");
+  assert.strictEqual(typeof emailService.sendNoteRequestCreatedEmail, "function");
+  assert.strictEqual(typeof emailService.sendNoteRequestFulfilledEmail, "function");
+  assert.strictEqual(typeof emailService.sendNoteUploadConfirmationEmail, "function");
+  assert.strictEqual(typeof emailService.sendFeatureUpdateEmail, "function");
+  assert.strictEqual(typeof emailService.broadcastFeatureUpdate, "function");
 });
 
 test("NoteRequest: Instantiates schema properly with valid course and semester", () => {

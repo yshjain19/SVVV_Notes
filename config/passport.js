@@ -98,8 +98,8 @@ passport.use(
           }
           if (!user.hasReceivedWelcomeEmail && user.email && !user.email.includes("@google.oauth")) {
             try {
-              await sendWelcomeEmail(user.email, user.fullName || user.username);
-              user.hasReceivedWelcomeEmail = true;
+              const result = await sendWelcomeEmail(user.email, user.fullName || user.username);
+              user.hasReceivedWelcomeEmail = Boolean(result.success);
             } catch (mailErr) {
               console.error("Failed to send welcome email for Google user:", mailErr?.message || mailErr);
             }
@@ -125,8 +125,8 @@ passport.use(
             }
             if (!user.hasReceivedWelcomeEmail && user.email && !user.email.includes("@google.oauth")) {
               try {
-                await sendWelcomeEmail(user.email, user.fullName || user.username);
-                user.hasReceivedWelcomeEmail = true;
+                const result = await sendWelcomeEmail(user.email, user.fullName || user.username);
+                user.hasReceivedWelcomeEmail = Boolean(result.success);
               } catch (mailErr) {
                 console.error("Failed to send welcome email for Google user:", mailErr?.message || mailErr);
               }
@@ -151,7 +151,7 @@ passport.use(
               `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(displayName)}`,
           },
           isEmailVerified: true,
-          hasReceivedWelcomeEmail: true,
+          hasReceivedWelcomeEmail: false,
           branch: "C.S.E",
           course: "Computer Science",
         });
@@ -161,7 +161,11 @@ passport.use(
         // Send welcome email to first-time Google sign up user
         if (email && !email.includes("@google.oauth")) {
           try {
-            await sendWelcomeEmail(newUser.email, newUser.fullName || newUser.username);
+            const result = await sendWelcomeEmail(newUser.email, newUser.fullName || newUser.username);
+            if (result.success) {
+              newUser.hasReceivedWelcomeEmail = true;
+              await newUser.save();
+            }
           } catch (mailErr) {
             console.error("Failed to send welcome email for Google signup:", mailErr?.message || mailErr);
           }

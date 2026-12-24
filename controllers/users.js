@@ -1,7 +1,13 @@
 const mongoose = require("mongoose");
 const User = require("../models/user");
 const Note = require("../models/note");
-const { sendWelcomeEmail, sendOTPEmail, sendPasswordResetEmail, getBaseUrl } = require("../utils/emailService");
+const {
+  sendWelcomeEmail,
+  sendOTPEmail,
+  sendPasswordResetEmail,
+  sendAccountActivityEmail,
+  getBaseUrl,
+} = require("../utils/emailService");
 const crypto = require("crypto");
 const { isBlockedEmailDomain, logBlockedDomainAttempt } = require("../utils/emailDomainBlock");
 
@@ -70,27 +76,32 @@ exports.register = async (req, res, next) => {
     // Passport Local Mongoose hashes the password before storing
     await User.register(user, password);
 
-    // Send OTP verification email via urBackend
-    try {
-      await sendOTPEmail(user.email, otp, user.fullName || user.username);
-    } catch (mailErr) {
-      console.error("Failed to send OTP verification email on register:", mailErr?.message || mailErr);
+    // sendEmail returns a result object instead of throwing on provider errors.
+    const otpMail = await sendOTPEmail(user.email, otp, user.fullName || user.username);
+    if (!otpMail.success) {
+      console.error("Failed to send OTP verification email on register:", otpMail.error);
     }
 
     // Send Welcome email on account creation
     if (!user.hasReceivedWelcomeEmail) {
       try {
-        await sendWelcomeEmail(user.email, user.fullName || user.username);
-        user.hasReceivedWelcomeEmail = true;
-        await user.save();
+        const welcomeMail = await sendWelcomeEmail(user.email, user.fullName || user.username);
+        if (welcomeMail.success) {
+          user.hasReceivedWelcomeEmail = true;
+          await user.save();
+        } else {
+          console.error("Failed to send welcome email on register:", welcomeMail.error);
+        }
       } catch (mailErr) {
         console.error("Failed to send welcome email on register:", mailErr?.message || mailErr);
       }
     }
 
     req.flash(
-      "success",
-      `Account created! A 6-digit verification code has been sent to ${user.email}. Please verify your email to continue.`,
+      otpMail.success ? "success" : "error",
+      otpMail.success
+        ? `Account created! A 6-digit verification code has been sent to ${user.email}. Please verify your email to continue.`
+        : "Your account was created, but the verification email could not be sent. Please use Resend OTP.",
     );
     res.redirect(`/verify-otp?email=${encodeURIComponent(user.email)}`);
   } catch (error) {
@@ -140,10 +151,9 @@ exports.login = async (req, res, next) => {
     await user.save();
 
     // Send OTP email via urBackend
-    try {
-      await sendOTPEmail(user.email, otp, user.fullName || user.username);
-    } catch (mailErr) {
-      console.error("Failed to send OTP email on unverified login attempt:", mailErr?.message || mailErr);
+    const otpMail = await sendOTPEmail(user.email, otp, user.fullName || user.username);
+    if (!otpMail.success) {
+      console.error("Failed to send OTP email on unverified login attempt:", otpMail.error);
     }
 
     // Log the unverified user out of session
@@ -151,12 +161,22 @@ exports.login = async (req, res, next) => {
 
     req.flash(
       "error",
-      "Please verify your email before logging in. A new verification code has been sent to your email.",
+      otpMail.success
+        ? "Please verify your email before logging in. A new verification code has been sent to your email."
+        : "Please verify your email before logging in. We could not send a new code right now; please use Resend OTP.",
     );
     return res.redirect(`/verify-otp?email=${encodeURIComponent(email)}`);
   }
 
   const displayName = req.user.fullName || req.user.username || "Student";
+  const loginMail = await sendAccountActivityEmail(req.user.email, displayName, "login", {
+    occurredAt: new Date(),
+    ip: req.ip,
+    method: "Email and password",
+  });
+  if (!loginMail.success) {
+    console.error("[Login notification] Email could not be sent:", loginMail.error);
+  }
   req.flash("success", `Welcome back, ${displayName}!`);
   // Continue to notes / dashboard (with safe redirect check)
   const redirectUrl = getSafeRedirectUrl(req.session.returnTo, "/notes");
@@ -166,6 +186,14 @@ exports.login = async (req, res, next) => {
 exports.googleCallback = async (req, res, next) => {
   try {
     const displayName = req.user.fullName || req.user.username || "Student";
+    const loginMail = await sendAccountActivityEmail(req.user.email, displayName, "login", {
+      occurredAt: new Date(),
+      ip: req.ip,
+      method: "Google",
+    });
+    if (!loginMail.success) {
+      console.error("[Google login notification] Email could not be sent:", loginMail.error);
+    }
     req.flash("success", `Signed in successfully with Google! Welcome back, ${displayName}.`);
     const redirectUrl = getSafeRedirectUrl(req.session.returnTo, "/notes");
     delete req.session.returnTo;
@@ -176,9 +204,22 @@ exports.googleCallback = async (req, res, next) => {
 };
 exports.logout = async (req, res, next) => {
   try {
+    const signedOutUser = req.user
+      ? { email: req.user.email, name: req.user.fullName || req.user.username || "Student" }
+      : null;
     await new Promise((resolve, reject) => {
       req.logout((err) => (err ? reject(err) : resolve()));
     });
+
+    if (signedOutUser?.email) {
+      const logoutMail = await sendAccountActivityEmail(signedOutUser.email, signedOutUser.name, "logout", {
+        occurredAt: new Date(),
+        ip: req.ip,
+      });
+      if (!logoutMail.success) {
+        console.error("[Logout notification] Email could not be sent:", logoutMail.error);
+      }
+    }
 
     req.flash("success", "You have been signed out. See you soon.");
     res.redirect("/");
@@ -356,10 +397,11 @@ exports.sendOTP = async (req, res, next) => {
     await user.save();
 
     // Send OTP via urBackend (awaited to ensure delivery before redirect)
-    try {
-      await sendOTPEmail(user.email, otp, user.fullName || user.username);
-    } catch (mailErr) {
-      console.error("Error sending OTP email:", mailErr?.message || mailErr);
+    const otpMail = await sendOTPEmail(user.email, otp, user.fullName || user.username);
+    if (!otpMail.success) {
+      console.error("Error sending OTP email:", otpMail.error);
+      req.flash("error", "We could not send the OTP right now. Please try again in a moment.");
+      return res.redirect(`/verify-otp?email=${encodeURIComponent(user.email)}`);
     }
 
     req.flash("success", `A new OTP has been sent to ${user.email}. It will expire in 10 minutes.`);
@@ -419,8 +461,12 @@ exports.verifyOTP = async (req, res, next) => {
     // Send welcome email after email verification succeeds
     if (!user.hasReceivedWelcomeEmail) {
       try {
-        await sendWelcomeEmail(user.email, user.fullName || user.username);
-        user.hasReceivedWelcomeEmail = true;
+        const welcomeMail = await sendWelcomeEmail(user.email, user.fullName || user.username);
+        if (welcomeMail.success) {
+          user.hasReceivedWelcomeEmail = true;
+        } else {
+          console.error("Failed to send welcome email after verification:", welcomeMail.error);
+        }
       } catch (mailErr) {
         console.error("Failed to send welcome email after verification:", mailErr?.message || mailErr);
       }
@@ -503,10 +549,11 @@ exports.sendPasswordReset = async (req, res, next) => {
     const resetUrl = `${baseUrl}/reset-password/${resetToken}`;
 
     // Send reset email via urBackend (awaited to ensure delivery before redirect)
-    try {
-      await sendPasswordResetEmail(user.email, resetUrl, user.fullName || user.username);
-    } catch (mailErr) {
-      console.error("Password reset email delivery error:", mailErr?.message || mailErr);
+    const resetMail = await sendPasswordResetEmail(user.email, resetUrl, user.fullName || user.username);
+    if (!resetMail.success) {
+      console.error("Password reset email delivery error:", resetMail.error);
+      req.flash("error", "We could not send the reset email right now. Please try again in a moment.");
+      return res.redirect("/forgot-password");
     }
 
     req.flash("success", `Password reset instructions have been sent to ${user.email}. Please check your inbox or spam folder.`);

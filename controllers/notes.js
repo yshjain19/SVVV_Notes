@@ -5,6 +5,10 @@ const Subject = require("../models/subject");
 const DownloadLog = require("../models/downloadLog");
 const { cloudinary } = require("../config/cloudinary");
 const cache = require("../utils/cache");
+const {
+  sendNoteRequestFulfilledEmail,
+  sendNoteUploadConfirmationEmail,
+} = require("../utils/emailService");
 
 function parseCloudinaryUrl(url) {
   if (!url) return null;
@@ -180,6 +184,7 @@ exports.create = async (req, res, next) => {
 
   try {
     await note.save();
+    let linkedRequest = null;
 
     // Invalidate cached home, notes, sitemap, and admin metrics
     cache.del("admin:core_metrics");
@@ -192,12 +197,38 @@ exports.create = async (req, res, next) => {
     if (requestId && mongoose.Types.ObjectId.isValid(requestId)) {
       try {
         const NoteRequest = require("../models/noteRequest");
-        await NoteRequest.findByIdAndUpdate(requestId, {
-          status: "Fulfilled",
-          fulfilledWith: note._id,
-        });
+        linkedRequest = await NoteRequest.findOneAndUpdate(
+          { _id: requestId, status: "Open" },
+          { status: "Fulfilled", fulfilledWith: note._id },
+          { new: true },
+        ).populate("requestedBy", "email fullName username");
+        cache.invalidate("requests:*");
       } catch (err) {
         console.error("Could not link NoteRequest to uploaded Note:", err.message);
+      }
+    }
+
+    const uploaderNotification = await sendNoteUploadConfirmationEmail(
+      req.user.email,
+      req.user.fullName || req.user.username || "Student",
+      note,
+      linkedRequest,
+    );
+    if (!uploaderNotification.success) {
+      console.error("[Upload confirmation] Email could not be sent:", uploaderNotification.error);
+    }
+
+    const requester = linkedRequest?.requestedBy;
+    if (requester?.email && requester.email.toLowerCase() !== req.user.email.toLowerCase()) {
+      const fulfillmentNotification = await sendNoteRequestFulfilledEmail(
+        requester.email,
+        requester.fullName || requester.username || "Student",
+        linkedRequest,
+        note,
+        req.user,
+      );
+      if (!fulfillmentNotification.success) {
+        console.error("[Fulfillment notification] Email could not be sent:", fulfillmentNotification.error);
       }
     }
 

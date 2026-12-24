@@ -2,7 +2,11 @@ const mongoose = require("mongoose");
 const NoteRequest = require("../models/noteRequest");
 const Note = require("../models/note");
 const Subject = require("../models/subject");
-const { broadcastNoteRequest } = require("../utils/emailService");
+const {
+  broadcastNoteRequest,
+  sendNoteRequestCreatedEmail,
+  sendNoteRequestFulfilledEmail,
+} = require("../utils/emailService");
 const cache = require("../utils/cache");
 
 exports.index = async (req, res, next) => {
@@ -134,14 +138,27 @@ exports.create = async (req, res, next) => {
     await noteRequest.save();
     cache.invalidate("requests:*");
 
+    const confirmation = await sendNoteRequestCreatedEmail(
+      req.user.email,
+      req.user.fullName || req.user.username || "Student",
+      noteRequest,
+    );
+    if (!confirmation.success) {
+      console.error("[Request confirmation] Email could not be sent:", confirmation.error);
+    }
+
     // Trigger community email broadcast asynchronously in background
-    broadcastNoteRequest(noteRequest, req.user).catch((err) => {
-      console.error("[Broadcast Error in controller]:", err.message);
-    });
+    if (data.notifyClassmates !== "no") {
+      broadcastNoteRequest(noteRequest, req.user).catch((err) => {
+        console.error("[Broadcast Error in controller]:", err.message);
+      });
+    }
 
     req.flash(
       "success",
-      "Your note request is now live! An email notification is being sent to classmates so anyone with these notes can share them."
+      confirmation.success
+        ? "Your note request is live! We emailed you a confirmation."
+        : "Your note request is live, but we could not send your confirmation email."
     );
     res.redirect(`/requests/${noteRequest._id}`);
   } catch (error) {
@@ -229,6 +246,20 @@ exports.fulfill = async (req, res, next) => {
         request.status = "Fulfilled";
         await request.save();
         cache.invalidate("requests:*");
+        await request.populate("requestedBy", "email fullName username");
+        const requester = request.requestedBy;
+        if (requester?.email) {
+          const notification = await sendNoteRequestFulfilledEmail(
+            requester.email,
+            requester.fullName || requester.username || "Student",
+            request,
+            note,
+            req.user,
+          );
+          if (!notification.success) {
+            console.error("[Request fulfilled notification] Email could not be sent:", notification.error);
+          }
+        }
         req.flash("success", "Awesome! Request marked as fulfilled with the linked note.");
         return res.redirect(`/requests/${request._id}`);
       }
@@ -239,6 +270,22 @@ exports.fulfill = async (req, res, next) => {
       request.status = request.status === "Fulfilled" ? "Open" : "Fulfilled";
       await request.save();
       cache.invalidate("requests:*");
+      if (request.status === "Fulfilled") {
+        await request.populate("requestedBy", "email fullName username");
+        const requester = request.requestedBy;
+        if (requester?.email) {
+          const notification = await sendNoteRequestFulfilledEmail(
+            requester.email,
+            requester.fullName || requester.username || "Student",
+            request,
+            null,
+            req.user,
+          );
+          if (!notification.success) {
+            console.error("[Request status notification] Email could not be sent:", notification.error);
+          }
+        }
+      }
       req.flash("success", `Request status updated to "${request.status}".`);
     } else {
       req.flash("error", "You do not have permission to change this request status.");

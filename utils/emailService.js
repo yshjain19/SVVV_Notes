@@ -32,12 +32,51 @@ function getUrBackendClient() {
     return null;
   }
 
-  const baseUrl = process.env.URBACKEND_BASE_URL?.trim();
+  // The legacy SDK default (api.ub.bitbros.in) currently has a broken TLS
+  // certificate. Keep this override in code so production works even when the
+  // environment variable has not yet been added to the hosting dashboard.
+  const baseUrl = process.env.URBACKEND_BASE_URL?.trim() || 'https://api.urbackend.in';
 
   return urBackend({
     apiKey,
     ...(baseUrl ? { baseUrl } : {}),
   });
+}
+
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+function buildNotificationEmail({ eyebrow, title, name, message, details = [], buttonText, buttonUrl, footer }) {
+  const siteUrl = getBaseUrl();
+  const safeUrl = typeof buttonUrl === 'string' && /^https?:\/\//i.test(buttonUrl) ? buttonUrl : siteUrl;
+  const detailRows = details
+    .filter((item) => item && item.label && item.value !== undefined && item.value !== null && item.value !== '')
+    .map(
+      (item) => `<tr><td style="padding:8px 12px;color:#64748b;font-size:12px;font-weight:700;text-transform:uppercase;vertical-align:top">${escapeHtml(item.label)}</td><td style="padding:8px 12px;color:#0f172a;font-size:14px;font-weight:600">${escapeHtml(item.value)}</td></tr>`,
+    )
+    .join('');
+
+  return `<!doctype html><html><body style="margin:0;background:#f4f6f9;font-family:Arial,sans-serif;color:#1e293b">
+  <div style="max-width:600px;margin:28px auto;background:#fff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden">
+    <div style="padding:32px 28px;text-align:center;background:linear-gradient(135deg,#4f46e5,#6366f1);color:#fff">
+      <div style="font-size:12px;font-weight:700;letter-spacing:.7px;text-transform:uppercase;opacity:.9">${escapeHtml(eyebrow)}</div>
+      <h1 style="margin:10px 0 0;font-size:25px">${escapeHtml(title)}</h1>
+    </div>
+    <div style="padding:30px 28px">
+      <p style="margin:0 0 14px">Hello <strong>${escapeHtml(name || 'Student')}</strong>,</p>
+      <p style="margin:0 0 20px;color:#475569;line-height:1.65">${escapeHtml(message)}</p>
+      ${detailRows ? `<table role="presentation" style="width:100%;border-collapse:collapse;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px">${detailRows}</table>` : ''}
+      ${buttonText ? `<div style="text-align:center;margin:26px 0 8px"><a href="${escapeHtml(safeUrl)}" style="display:inline-block;background:#4f46e5;color:#fff;text-decoration:none;padding:13px 24px;border-radius:9px;font-weight:700">${escapeHtml(buttonText)}</a></div>` : ''}
+      ${footer ? `<p style="margin:24px 0 0;color:#64748b;font-size:12px;line-height:1.5">${escapeHtml(footer)}</p>` : ''}
+    </div>
+    <div style="padding:18px 28px;text-align:center;background:#f8fafc;color:#94a3b8;font-size:11px">SVVV Notes · ${new Date().getFullYear()}</div>
+  </div></body></html>`;
 }
 
 /**
@@ -1029,6 +1068,147 @@ async function broadcastNoteRequest(noteRequest, requester) {
   }
 }
 
+async function sendAccountActivityEmail(toEmail, name, activity, context = {}) {
+  const isLogin = activity === 'login';
+  const occurredAt = context.occurredAt || new Date();
+  const details = [
+    { label: 'Activity', value: isLogin ? 'Successful sign in' : 'Signed out' },
+    { label: 'Time', value: new Date(occurredAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST' },
+  ];
+  if (context.ip) details.push({ label: 'IP address', value: context.ip });
+  if (context.method) details.push({ label: 'Method', value: context.method });
+
+  const message = isLogin
+    ? 'Your SVVV Notes account was just signed in successfully. If this was not you, reset your password immediately.'
+    : 'Your SVVV Notes session was signed out successfully.';
+
+  return sendEmail({
+    to: toEmail,
+    subject: isLogin ? 'New sign-in to your SVVV Notes account' : 'You signed out of SVVV Notes',
+    html: buildNotificationEmail({
+      eyebrow: 'Account activity',
+      title: isLogin ? 'New Sign-in' : 'Signed Out',
+      name,
+      message,
+      details,
+      buttonText: isLogin ? 'Review Your Account' : 'Sign In Again',
+      buttonUrl: `${getBaseUrl()}${isLogin ? '/notes' : '/login'}`,
+      footer: isLogin ? 'Security tip: SVVV Notes will never ask for your password or OTP by email.' : '',
+    }),
+    text: `Hello ${name || 'Student'},\n\n${message}\n\nTime: ${details[1].value}${context.ip ? `\nIP address: ${context.ip}` : ''}\n\n${getBaseUrl()}`,
+  });
+}
+
+async function sendNoteRequestCreatedEmail(toEmail, name, noteRequest) {
+  const requestUrl = `${getBaseUrl()}/requests/${noteRequest._id}`;
+  return sendEmail({
+    to: toEmail,
+    subject: `Your note request is live: ${noteRequest.title}`,
+    html: buildNotificationEmail({
+      eyebrow: 'Request received',
+      title: 'Your Request Is Live',
+      name,
+      message: 'We published your request on the notes request board.',
+      details: [
+        { label: 'Topic', value: noteRequest.title },
+        { label: 'Subject', value: noteRequest.subject },
+        { label: 'Course', value: noteRequest.course },
+        { label: 'Semester', value: noteRequest.semester },
+      ],
+      buttonText: 'Track Request',
+      buttonUrl: requestUrl,
+    }),
+    text: `Hello ${name || 'Student'},\n\nYour note request is now live.\nTopic: ${noteRequest.title}\nSubject: ${noteRequest.subject}\nCourse: ${noteRequest.course}, Semester ${noteRequest.semester}\n\nTrack it: ${requestUrl}`,
+  });
+}
+
+async function sendNoteRequestFulfilledEmail(toEmail, name, noteRequest, note, fulfilledBy) {
+  const noteUrl = note?._id ? `${getBaseUrl()}/notes/${note._id}` : `${getBaseUrl()}/requests/${noteRequest._id}`;
+  return sendEmail({
+    to: toEmail,
+    subject: `Good news — your note request has been fulfilled!`,
+    html: buildNotificationEmail({
+      eyebrow: 'Request fulfilled',
+      title: 'Your Notes Are Ready',
+      name,
+      message: `${fulfilledBy?.fullName || fulfilledBy?.username || 'A classmate'} uploaded or linked notes for your request.`,
+      details: [
+        { label: 'Request', value: noteRequest.title },
+        { label: 'Note', value: note?.title || 'Requested notes' },
+        { label: 'Subject', value: noteRequest.subject },
+      ],
+      buttonText: 'View Notes',
+      buttonUrl: noteUrl,
+      footer: 'The uploaded note may remain under admin review until it is approved for public viewing.',
+    }),
+    text: `Hello ${name || 'Student'},\n\nYour request "${noteRequest.title}" has been fulfilled with "${note?.title || 'requested notes'}".\n\nView: ${noteUrl}`,
+  });
+}
+
+async function sendNoteUploadConfirmationEmail(toEmail, name, note, linkedRequest) {
+  const noteUrl = `${getBaseUrl()}/notes/${note._id}`;
+  return sendEmail({
+    to: toEmail,
+    subject: `Note uploaded successfully: ${note.title}`,
+    html: buildNotificationEmail({
+      eyebrow: 'Upload received',
+      title: linkedRequest ? 'Request Fulfilled' : 'Note Submitted',
+      name,
+      message: linkedRequest
+        ? 'Your upload was linked to a classmate’s request and the requester has been notified.'
+        : 'Your note was uploaded successfully and is waiting for admin review.',
+      details: [
+        { label: 'Note', value: note.title },
+        { label: 'Status', value: 'Pending admin review' },
+        linkedRequest ? { label: 'Request', value: linkedRequest.title } : null,
+      ],
+      buttonText: 'View Upload',
+      buttonUrl: noteUrl,
+    }),
+    text: `Hello ${name || 'Student'},\n\nYour note "${note.title}" was uploaded successfully and is pending admin review.${linkedRequest ? ` It fulfilled the request "${linkedRequest.title}".` : ''}\n\nView: ${noteUrl}`,
+  });
+}
+
+async function sendFeatureUpdateEmail(toEmail, name, update) {
+  const featureUrl = update.url || getBaseUrl();
+  return sendEmail({
+    to: toEmail,
+    subject: `New on SVVV Notes: ${update.title}`,
+    html: buildNotificationEmail({
+      eyebrow: 'Product update',
+      title: update.title,
+      name,
+      message: update.message,
+      buttonText: update.buttonText || 'See What’s New',
+      buttonUrl: featureUrl,
+      footer: 'You are receiving this because you have an SVVV Notes account.',
+    }),
+    text: `Hello ${name || 'Student'},\n\nNew on SVVV Notes: ${update.title}\n\n${update.message}\n\n${featureUrl}`,
+  });
+}
+
+async function broadcastFeatureUpdate(update) {
+  if (!update?.title || !update?.message) {
+    return { totalRecipients: 0, sentCount: 0, error: 'Feature title and message are required.' };
+  }
+  const User = require('../models/user');
+  const users = await User.find(
+    { email: { $exists: true, $nin: [null, ''] }, isEmailVerified: true },
+    'email username fullName',
+  ).lean();
+  let sentCount = 0;
+  const batchSize = 5;
+  for (let i = 0; i < users.length; i += batchSize) {
+    const results = await Promise.all(
+      users.slice(i, i + batchSize).map((user) =>
+        sendFeatureUpdateEmail(user.email, user.fullName || user.username || 'Student', update),
+      ),
+    );
+    sentCount += results.filter((result) => result?.success).length;
+  }
+  return { totalRecipients: users.length, sentCount };
+}
+
 module.exports = {
   sendEmail,
   sendOTPEmail,
@@ -1036,6 +1216,12 @@ module.exports = {
   sendWelcomeEmail,
   sendNoteRequestBroadcastEmail,
   broadcastNoteRequest,
+  sendAccountActivityEmail,
+  sendNoteRequestCreatedEmail,
+  sendNoteRequestFulfilledEmail,
+  sendNoteUploadConfirmationEmail,
+  sendFeatureUpdateEmail,
+  broadcastFeatureUpdate,
   getBaseUrl,
   getSenderAddress,
   getUrBackendClient,

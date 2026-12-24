@@ -364,6 +364,9 @@ app.get("/sitemap.xml", async (req, res) => {
   }
 });
 app.get("/health", (req, res) => {
+  if (process.env.RENDER_GIT_COMMIT) {
+    res.set("X-Deploy-Commit", process.env.RENDER_GIT_COMMIT);
+  }
   res.status(200).send("SVVV Notes is running");
 });
 

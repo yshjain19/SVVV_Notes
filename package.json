@@ -5,7 +5,9 @@
   "main": "app.js",
   "scripts": {
     "dev": "nodemon app.js",
-    "start": "node app.js"
+    "start": "node app.js",
+    "test": "node test_suite.js",
+    "email:feature-update": "node scripts/sendFeatureUpdate.js"
   },
   "dependencies": {
     "@urbackend/sdk": "^0.4.7",
