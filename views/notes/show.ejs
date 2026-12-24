@@ -134,5 +134,17 @@
         </aside>
       </div>
     </div>
+    <% if (recommendedNotes.length) { %>
+      <section class="mt-5" aria-labelledby="recommended-notes-heading">
+        <h2 id="recommended-notes-heading" class="h4 mb-3">Recommended Notes</h2>
+        <div class="row g-3">
+          <% for (const recommendedNote of recommendedNotes) { %>
+            <div class="col-md-6 col-lg-4">
+              <%- include('../partials/note-card', { note: recommendedNote }) %>
+            </div>
+          <% } %>
+        </div>
+      </section>
+    <% } %>
   </div>
 </section>

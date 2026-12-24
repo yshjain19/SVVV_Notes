@@ -291,6 +291,32 @@ exports.show = async (req, res) => {
     ? `${note.description.substring(0, 155).trim()}...`
     : `Download study notes for ${note.title} (${subjectName}) from the SVVV_Notes library.`;
 
+  const recommendationLimit = 3;
+  const approvedNotes = { status: "approved", _id: { $ne: note._id } };
+  const findRecommendations = (filter, limit) =>
+    Note.find({ ...approvedNotes, ...filter })
+      .select("title description subject course semester createdAt downloadCount isVerified uploadedBy")
+      .populate("subject", "name")
+      .populate("uploadedBy", "fullName username isAdmin")
+      .sort({ downloadCount: -1, createdAt: -1, _id: -1 })
+      .limit(limit)
+      .lean();
+
+  let recommendedNotes = [];
+  if (note.status === "approved") {
+    if (note.subject?._id) {
+      recommendedNotes = await findRecommendations({ subject: note.subject._id }, recommendationLimit);
+    }
+    if (recommendedNotes.length < recommendationLimit && note.course && note.semester) {
+      const excludeIds = [note._id, ...recommendedNotes.map(({ _id }) => _id)];
+      const courseNotes = await findRecommendations(
+        { _id: { $nin: excludeIds }, course: note.course, semester: note.semester },
+        recommendationLimit - recommendedNotes.length,
+      );
+      recommendedNotes.push(...courseNotes);
+    }
+  }
+
   res.render("notes/show", {
     pageTitle: `${note.title} | ${subjectName} Notes | SVVV_Notes`,
     note,
@@ -299,6 +325,7 @@ exports.show = async (req, res) => {
     pageType: "article",
     isOwner,
     isAdmin,
+    recommendedNotes,
   });
 };
 
