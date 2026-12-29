@@ -444,9 +444,10 @@ async function main() {
     console.error("[Migration] Failed to migrate note statuses:", migrationErr.message);
   }
 
-  app.listen(port, () =>
-    console.log(`SVVV_Notes running at http://localhost:${port}`),
-  );
+  app.listen(port, () => {
+    console.log(`SVVV_Notes running at http://localhost:${port}`);
+    require("./utils/releaseEmails").startReleaseEmails();
+  });
 }
 
 // Graceful shutdown handling
