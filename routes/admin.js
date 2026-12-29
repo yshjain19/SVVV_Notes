@@ -23,7 +23,7 @@ router.use("/chats", (_req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   res.set("X-Robots-Tag", "noindex, nofollow");
   next();
-});
+}, isLoggedIn, chatReadLimiter);
 
 // All admin routes require authentication AND admin role, verified server-side.
 // isAdmin returns 403 Forbidden for non-admin users — not a client-side check.
@@ -31,7 +31,7 @@ router.use(isLoggedIn, isAdmin);
 
 // ── Admin Dashboard ──────────────────────────────────────────────────────────
 router.get("/dashboard", catchAsync(admin.dashboard));
-router.get("/chats", chatReadLimiter, catchAsync(admin.chatMessages));
+router.get("/chats", catchAsync(admin.chatMessages));
 
 // ── Moderation Queue ─────────────────────────────────────────────────────────
 // GET  /admin/notes              → pending/approved/rejected queue
