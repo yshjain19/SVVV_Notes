@@ -1,7 +1,7 @@
 const urBackend = require('@urbackend/sdk').default || require('@urbackend/sdk');
 
 function isOutboundEmailEnabled() {
-  return process.env.SVVV_OUTBOUND_EMAIL_ENABLED?.trim().toLowerCase() === 'true';
+  return (process.env.SVVV_OUTBOUND_EMAIL_ENABLED ?? 'true').trim().toLowerCase() === 'true';
 }
 
 /**

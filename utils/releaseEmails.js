@@ -7,6 +7,7 @@ const MAX_ATTEMPTS = 3;
 const RETRY_DELAY = 5 * 60 * 1000;
 const SEND_LEASE = 15 * 60 * 1000;
 const POLL_INTERVAL = 60 * 1000;
+const RESUME_WITHOUT_ANNOUNCEMENT = "control:resume-email-after-quota-pause";
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 let status = "inactive";
 
@@ -121,6 +122,17 @@ function startReleaseEmails() {
     running = true;
     status = "sending";
     try {
+      // Bind the silent rollout to its first Render commit across restarts and replicas.
+      const resume = await ReleaseEmail.findOneAndUpdate(
+        { _id: RESUME_WITHOUT_ANNOUNCEMENT },
+        { $setOnInsert: { release, state: "complete" } },
+        { upsert: true, new: true, timestamps: false },
+      ).lean();
+      if (resume.release === release) {
+        status = "mail-enabled; release-announcement-skipped";
+        clearInterval(timer);
+        return;
+      }
       if (await runReleaseEmails(release)) {
         const [accepted, failed] = await Promise.all([
           ReleaseEmail.countDocuments({ release, state: "accepted" }),
