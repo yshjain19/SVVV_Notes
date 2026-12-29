@@ -40,7 +40,9 @@ app.use(compression());
 
 // Per-route rate limiting is applied in routes/users.js (loginLimiter, registerLimiter).
 // Required for secure cookies when a host terminates HTTPS before Express.
-if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+if (process.env.NODE_ENV === "production" || process.env.RENDER === "true") {
+  app.set("trust proxy", 1);
+}
 
 app.engine("ejs", ejsMate);
 app.set("view engine", "ejs");

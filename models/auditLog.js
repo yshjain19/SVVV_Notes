@@ -37,6 +37,7 @@ const auditLogSchema = new mongoose.Schema(
         "ADMIN_DELETED_NOTE",
         "ADMIN_DELETED_USER",
         "ADMIN_TOGGLED_ADMIN",
+        "ADMIN_VIEWED_CHATS",
       ],
       required: true,
     },

@@ -3,6 +3,39 @@ const User = require("../models/user");
 const Note = require("../models/note");
 const DownloadLog = require("../models/downloadLog");
 const AuditLog = require("../models/auditLog");
+const ChatMessage = require("../models/chatMessage");
+
+const CHAT_PAGE_SIZE = 50;
+
+exports.chatMessages = async (req, res) => {
+  const { before, thread } = req.query;
+  const idPattern = /^[a-f0-9]{24}$/;
+  const threadPattern = /^[a-f0-9]{24}:[a-f0-9]{24}$/;
+  if ((before !== undefined && (typeof before !== "string" || !idPattern.test(before))) ||
+      (thread !== undefined && (typeof thread !== "string" || !threadPattern.test(thread)))) {
+    return res.status(400).send("Invalid chat filter.");
+  }
+
+  const filter = {};
+  if (before) filter._id = { $lt: before };
+  if (thread) filter.thread = thread;
+
+  const messages = await ChatMessage.find(filter)
+    .sort({ _id: -1 })
+    .limit(CHAT_PAGE_SIZE + 1)
+    .populate("sender recipient", "fullName username")
+    .lean();
+  const hasOlder = messages.length > CHAT_PAGE_SIZE;
+  if (hasOlder) messages.pop();
+
+  await AuditLog.create({ adminId: req.user._id, action: "ADMIN_VIEWED_CHATS" });
+  res.render("admin/chats", {
+    pageTitle: "Chat moderation | SVVV Notes",
+    messages,
+    thread,
+    olderThan: hasOlder ? messages.at(-1)._id : null,
+  });
+};
 const { removeStoredFile } = require("./notes");
 const cache = require("../utils/cache");
 const { sendNoteModerationEmail } = require("../utils/emailService");

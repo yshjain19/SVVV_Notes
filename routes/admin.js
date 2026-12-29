@@ -1,4 +1,5 @@
 const router = require("express").Router();
+const { rateLimit } = require("express-rate-limit");
 const admin = require("../controllers/admin");
 const { isLoggedIn, isAdmin, adminActionLimiter } = require("../middleware");
 
@@ -10,12 +11,27 @@ const catchAsync = (fn) => async (req, res, next) => {
   }
 };
 
+const chatReadLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: "Too many chat requests from this IP. Please try again in a minute.",
+});
+
+router.use("/chats", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  res.set("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
+
 // All admin routes require authentication AND admin role, verified server-side.
 // isAdmin returns 403 Forbidden for non-admin users — not a client-side check.
 router.use(isLoggedIn, isAdmin);
 
 // ── Admin Dashboard ──────────────────────────────────────────────────────────
 router.get("/dashboard", catchAsync(admin.dashboard));
+router.get("/chats", chatReadLimiter, catchAsync(admin.chatMessages));
 
 // ── Moderation Queue ─────────────────────────────────────────────────────────
 // GET  /admin/notes              → pending/approved/rejected queue
