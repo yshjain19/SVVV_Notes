@@ -56,34 +56,63 @@ function escapeHtml(value) {
     .replace(/'/g, '&#039;');
 }
 
-function buildNotificationEmail({ eyebrow, title, name, message, details = [], buttonText, buttonUrl, footer }) {
+function buildNotificationEmail({ eyebrow, title, name, message, details = [], buttonText, buttonUrl, footer, review }) {
   const siteUrl = getBaseUrl();
   const safeUrl = typeof buttonUrl === 'string' && /^https?:\/\//i.test(buttonUrl) ? buttonUrl : siteUrl;
+  const actionUrl = escapeHtml(safeUrl);
+  const status = review?.status === 'approved'
+    ? { label: 'Approved', background: '#dcfce7', color: '#14532d' }
+    : review?.status === 'rejected'
+      ? { label: 'Rejected', background: '#fee2e2', color: '#991b1b' }
+      : null;
   const detailRows = details
     .filter((item) => item && item.label && item.value !== undefined && item.value !== null && item.value !== '')
     .map(
-      (item) => `<tr><td style="padding:9px 12px;color:#475569;font-size:13px;vertical-align:top">${escapeHtml(item.label)}</td><td style="padding:9px 12px;color:#0f172a;font-size:14px;font-weight:700;overflow-wrap:anywhere">${escapeHtml(item.value)}</td></tr>`,
+      (item) => `<tr><td style="padding:8px 16px;overflow-wrap:anywhere">
+        <div style="color:#52637b;font-size:13px;line-height:19px">${escapeHtml(item.label)}</div>
+        <div style="color:#122444;font-size:16px;line-height:24px;font-weight:700;word-break:break-word">${escapeHtml(item.value)}</div>
+      </td></tr>`,
     )
     .join('');
+  const reason = status?.label === 'Rejected' && review.reason
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="table-layout:fixed;margin-top:16px;border-radius:8px;background-color:#fff5f5"><tr>
+       <td style="padding:15px 16px;border-left:4px solid #c64747;overflow-wrap:anywhere">
+         <p style="margin:0 0 5px;color:#991b1b;font-size:14px;font-weight:700">Rejection reason</p>
+         <p style="margin:0;color:#321e26;font-size:16px;line-height:24px;word-break:break-word">${escapeHtml(review.reason).replace(/\r\n|\r|\n/g, '<br>')}</p>
+       </td></tr></table>`
+    : '';
 
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(title)}</title></head>
-  <body style="margin:0;padding:0;background:#edf2f8;font-family:Arial,sans-serif;color:#0f172a">
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#edf2f8"><tr><td align="center" style="padding:24px 12px">
-  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#ffffff" style="max-width:580px;border:1px solid #dbe4ef;border-radius:16px;overflow:hidden">
-    <tr><td bgcolor="#102343" style="padding:24px;color:#fff">
-      <div style="color:#fff;font-size:16px;font-weight:700">SVVV Notes</div>
-      <div style="margin-top:20px;color:#bfd5fc;font-size:13px">${escapeHtml(eyebrow)}</div>
-      <h1 style="margin:6px 0 0;color:#fff;font-size:26px;line-height:1.25">${escapeHtml(title)}</h1>
+  return `<!doctype html><html lang="en"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>${escapeHtml(title)}</title>
+    <style>@media screen and (max-width: 480px) {
+      .mail-frame { padding: 12px 8px !important; }
+      .mail-section { padding: 20px 16px !important; }
+      .mail-title { font-size: 26px !important; line-height: 32px !important; }
+      .mail-action { width: 100% !important; }
+      .mail-action a { display: block !important; }
+    }</style>
+  </head>
+  <body style="margin:0;padding:0;background-color:#edf2f8;font-family:Arial,Helvetica,sans-serif;color:#122444">
+  <div style="display:none;max-height:0;overflow:hidden;mso-hide:all">${escapeHtml(message)}</div>
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#edf2f8"><tr><td class="mail-frame" align="center" style="padding:36px 16px">
+  <table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#ffffff" style="max-width:600px;table-layout:fixed;border:1px solid #cdd9e8;border-radius:16px;overflow:hidden">
+    <tr><td class="mail-section" bgcolor="#102343" style="padding:25px 32px;color:#fff">
+      <div style="color:#fff;font-size:16px;line-height:22px;font-weight:700">SVVV Notes</div>
     </td></tr>
-    <tr><td style="padding:24px;font-size:16px;line-height:1.5">
-      <p style="margin:0 0 14px">Hello <strong>${escapeHtml(name || 'Student')}</strong>,</p>
-      <p style="margin:0 0 20px;color:#475569;line-height:1.65">${escapeHtml(message)}</p>
-      ${detailRows ? `<table cellpadding="0" cellspacing="0" width="100%" bgcolor="#f3f6fb" style="border:1px solid #dbe4ef;border-radius:8px">${detailRows}</table>` : ''}
-      ${buttonText ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td bgcolor="#1746ad" style="border-radius:8px"><a href="${escapeHtml(safeUrl)}" style="display:inline-block;border:1px solid #1746ad;border-radius:8px;color:#fff;text-decoration:none;padding:12px 20px;font-weight:700">${escapeHtml(buttonText)}</a></td></tr></table>
-      <p style="margin:16px 0 0;color:#475569;font-size:13px">If the button doesn’t open, use this link:<br><a href="${escapeHtml(safeUrl)}" style="color:#1746ad;word-break:break-all">${escapeHtml(safeUrl.replace(/^https?:\/\//i, ''))}</a></p>` : ''}
-      ${footer ? `<p style="margin:20px 0 0;color:#475569;font-size:13px;line-height:1.5">${escapeHtml(footer)}</p>` : ''}
+    <tr><td class="mail-section" style="padding:30px 32px;font-size:16px;line-height:25px;overflow-wrap:anywhere">
+      <p style="margin:0;color:#31578d;font-size:14px;line-height:20px;font-weight:700">${escapeHtml(eyebrow)}</p>
+      <h1 class="mail-title" style="margin:6px 0 12px;color:#122444;font-size:32px;line-height:39px;word-break:break-word">${escapeHtml(title)}</h1>
+      ${status ? `<p style="margin:0 0 18px"><span style="display:inline-block;padding:3px 10px;border-radius:6px;background-color:${status.background};color:${status.color};font-size:14px;font-weight:700">${status.label}</span></p>` : ''}
+      <p style="margin:0 0 10px">Hello <strong>${escapeHtml(name || 'Student')}</strong>,</p>
+      <p style="margin:0 0 20px;color:#43546b">${escapeHtml(message)}</p>
+      ${detailRows ? `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#f1f5fb" style="table-layout:fixed;border-radius:8px;padding:6px 0">${detailRows}</table>` : ''}
+      ${reason}
+      ${buttonText ? `<table class="mail-action" role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td align="center" bgcolor="#1746ad" style="border-radius:8px;mso-padding-alt:13px 22px"><a href="${actionUrl}" style="display:inline-block;background-color:#1746ad;border-radius:8px;color:#fff;text-decoration:none;padding:13px 22px;font-weight:700;line-height:22px">${escapeHtml(buttonText)}</a></td></tr></table>
+      <p style="margin:18px 0 0;color:#52637b;font-size:13px;line-height:20px">If the button doesn’t open, use this link:<br><a href="${actionUrl}" style="color:#1746ad;word-break:break-all">${escapeHtml(safeUrl.replace(/^https?:\/\//i, ''))}</a></p>` : ''}
+      ${footer ? `<p style="margin:20px 0 0;color:#52637b;font-size:13px;line-height:20px">${escapeHtml(footer)}</p>` : ''}
     </td></tr>
-    <tr><td bgcolor="#f3f6fb" style="padding:16px 24px;border-top:1px solid #dbe4ef;color:#475569;font-size:12px">SVVV Notes · ${new Date().getFullYear()}</td></tr>
+    <tr><td class="mail-section" bgcolor="#f1f5fb" style="padding:18px 32px;border-top:1px solid #dbe4ef;color:#52637b;font-size:13px;line-height:19px">SVVV Notes · ${new Date().getFullYear()}</td></tr>
   </table></td></tr></table></body></html>`;
 }
 
@@ -1196,10 +1225,8 @@ async function sendNoteModerationEmail(toEmail, name, note) {
       title,
       name,
       message,
-      details: [
-        { label: "Note", value: note.title },
-        ...(!approved ? [{ label: "Rejection reason", value: note.rejectionReason }] : []),
-      ],
+      details: [{ label: "Note", value: note.title }],
+      review: { status: note.status, reason: note.rejectionReason },
       buttonText: approved ? "View your note" : "Edit your note",
       buttonUrl: url,
     }),
