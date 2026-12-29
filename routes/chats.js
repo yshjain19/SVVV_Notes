@@ -7,6 +7,7 @@ const User = require("../models/user");
 const { isLoggedIn } = require("../middleware");
 
 const PAGE_SIZE = 50;
+const DIRECTORY_PAGE_SIZE = 24;
 const profileFields = "fullName username";
 const sendLimit = rateLimit({
   windowMs: 60 * 1000,
@@ -26,6 +27,23 @@ router.use(isLoggedIn, (req, res, next) => {
 router.get("/", handle(async (req, res) => {
   const userId = req.user._id;
   const q = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
+  const requestedPage = typeof req.query.page === "string" ? Number(req.query.page) : 1;
+  const filter = {};
+  if (q) {
+    const prefix = "^" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [
+      { username: { $regex: prefix, $options: "i" } },
+      { fullName: { $regex: prefix, $options: "i" } },
+    ];
+  }
+  const memberCount = await User.countDocuments(filter);
+  const totalPages = Math.max(1, Math.ceil(memberCount / DIRECTORY_PAGE_SIZE));
+  const page = Number.isSafeInteger(requestedPage) ? Math.min(Math.max(1, requestedPage), totalPages) : 1;
+  const members = await User.find(filter, profileFields)
+    .sort({ username: 1, _id: 1 })
+    .skip((page - 1) * DIRECTORY_PAGE_SIZE)
+    .limit(DIRECTORY_PAGE_SIZE)
+    .lean();
   const recent = await ChatMessage.aggregate([
     { $match: { $or: [{ sender: userId }, { recipient: userId }] } },
     { $sort: { _id: -1 } },
@@ -46,19 +64,7 @@ router.get("/", handle(async (req, res) => {
     return peer ? [{ peer, body: item.body }] : [];
   });
 
-  let results = [];
-  if (q.length >= 2) {
-    const prefix = "^" + q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    results = await User.find({
-      _id: { $ne: userId },
-      $or: [
-        { username: { $regex: prefix, $options: "i" } },
-        { fullName: { $regex: prefix, $options: "i" } },
-      ],
-    }, profileFields).sort({ username: 1 }).limit(15).lean();
-  }
-
-  res.render("chats/index", { pageTitle: "Chats | SVVV Notes", threads, results, q });
+  res.render("chats/index", { pageTitle: "Chats | SVVV Notes", threads, members, q, memberCount, page, totalPages });
 }));
 
 router.param("peerId", (req, res, next, peerId) => {

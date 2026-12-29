@@ -5,23 +5,42 @@
     <form action="/chats" method="GET" class="detail-card mb-4" role="search">
       <label for="chat-search" class="form-label fw-semibold">Find a member</label>
       <div class="d-flex gap-2">
-        <input id="chat-search" type="search" name="q" class="form-control" value="<%= q %>" minlength="2" maxlength="80" placeholder="Name or username" required />
+        <input id="chat-search" type="search" name="q" class="form-control" value="<%= q %>" maxlength="80" placeholder="Name or username" required />
         <button class="btn btn-primary">Search</button>
       </div>
     </form>
-    <% if (q) { %>
-      <h2 class="h5">Search results</h2>
-      <% if (results.length) { %>
-        <div class="list-group mb-4">
-          <% for (const user of results) { %>
-            <a class="list-group-item list-group-item-action py-3" href="/chats/<%= user._id %>">
-              <strong><%= user.fullName || user.username %></strong>
-              <% if (user.fullName && user.username) { %><span class="text-secondary ms-2">@<%= user.username %></span><% } %>
-            </a>
-          <% } %>
-        </div>
-      <% } else { %><p class="text-secondary"><%= q.length < 2 ? 'Enter at least two characters.' : 'No matching members found.' %></p><% } %>
-    <% } %>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <h2 class="h5 mb-0"><%= q ? 'Search results' : 'All registered members' %></h2>
+      <span class="small text-secondary"><%= memberCount %> <%= memberCount === 1 ? 'member' : 'members' %></span>
+    </div>
+    <% if (q) { %><p><a href="/chats">Clear search</a></p><% } %>
+    <% if (members.length) { %>
+      <ul class="list-group mb-3">
+        <% for (const member of members) { %>
+          <% const isSelf = String(member._id) === String(currentUser._id); %>
+          <% const handle = member.username ? '@' + member.username : (member.fullName || 'Member'); %>
+          <li class="list-group-item py-3 d-flex justify-content-between align-items-center gap-3">
+            <div class="text-break">
+              <strong><%= handle %></strong>
+              <% if (member.username && member.fullName) { %><span class="d-block small text-secondary"><%= member.fullName %></span><% } %>
+            </div>
+            <% if (isSelf) { %>
+              <span class="small text-secondary">You</span>
+            <% } else { %>
+              <a class="btn btn-sm btn-outline-primary flex-shrink-0" href="/chats/<%= member._id %>" aria-label="Message <%= handle %>">Message</a>
+            <% } %>
+          </li>
+        <% } %>
+      </ul>
+      <% if (totalPages > 1) { %>
+        <% const pageUrl = (target) => '/chats?' + new URLSearchParams({ page: target, ...(q ? { q } : {}) }).toString(); %>
+        <nav class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4" aria-label="Member directory pages">
+          <div><% if (page > 1) { %><a href="<%= pageUrl(page - 1) %>" class="btn btn-sm btn-outline-secondary">Previous</a><% } %></div>
+          <span class="small text-secondary">Page <%= page %> of <%= totalPages %></span>
+          <div><% if (page < totalPages) { %><a href="<%= pageUrl(page + 1) %>" class="btn btn-sm btn-outline-secondary">Next</a><% } %></div>
+        </nav>
+      <% } %>
+    <% } else { %><p class="text-secondary">No matching members found.</p><% } %>
     <h2 class="h5">Recent conversations</h2>
     <% if (threads.length) { %>
       <div class="list-group">
