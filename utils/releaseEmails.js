@@ -7,7 +7,7 @@ const MAX_ATTEMPTS = 3;
 const RETRY_DELAY = 5 * 60 * 1000;
 const SEND_LEASE = 15 * 60 * 1000;
 const POLL_INTERVAL = 60 * 1000;
-const SILENT_ROLLOUT_MARKER = "control:notes-storage-headline-copy";
+const SILENT_ROLLOUT_MARKER = "control:footer-contribution-copy";
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 let status = "inactive";
 
