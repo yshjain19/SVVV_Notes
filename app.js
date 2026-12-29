@@ -14,6 +14,7 @@ const helmet = require("helmet");
 const compression = require("compression");
 const rateLimit = require("express-rate-limit");
 const cache = require("./utils/cache");
+const { startReleaseEmails, getReleaseEmailStatus } = require("./utils/releaseEmails");
 
 if (process.env.NODE_ENV !== "production") {
   try {
@@ -368,6 +369,7 @@ app.get("/sitemap.xml", async (req, res) => {
 app.get("/health", (req, res) => {
   if (process.env.RENDER_GIT_COMMIT) {
     res.set("X-Deploy-Commit", process.env.RENDER_GIT_COMMIT);
+    res.set("X-Release-Email-Status", getReleaseEmailStatus());
   }
   res.status(200).send("SVVV Notes is running");
 });
@@ -446,7 +448,7 @@ async function main() {
 
   app.listen(port, () => {
     console.log(`SVVV_Notes running at http://localhost:${port}`);
-    require("./utils/releaseEmails").startReleaseEmails();
+    startReleaseEmails();
   });
 }
 

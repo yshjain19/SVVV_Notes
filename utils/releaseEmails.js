@@ -8,6 +8,7 @@ const RETRY_DELAY = 5 * 60 * 1000;
 const SEND_LEASE = 15 * 60 * 1000;
 const POLL_INTERVAL = 60 * 1000;
 const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
+let status = "inactive";
 
 async function deliver(release, user, update) {
   const id = release + ":" + user._id;
@@ -103,15 +104,31 @@ async function runReleaseEmails(release) {
 
 function startReleaseEmails() {
   const release = process.env.RENDER_GIT_COMMIT?.trim().toLowerCase();
-  if (process.env.NODE_ENV !== "production" || !/^[a-f0-9]{40}$/.test(release || "") || !getUrBackendClient()) return;
+  if (!/^[a-f0-9]{40}$/.test(release || "")) return;
+  if (!getUrBackendClient()) {
+    status = "mail-unconfigured";
+    return;
+  }
+  status = "scheduled";
 
   let running = false;
   async function poll() {
     if (running) return;
     running = true;
+    status = "sending";
     try {
-      if (await runReleaseEmails(release)) clearInterval(timer);
+      if (await runReleaseEmails(release)) {
+        const [accepted, failed] = await Promise.all([
+          ReleaseEmail.countDocuments({ release, state: "accepted" }),
+          ReleaseEmail.countDocuments({ release, state: "failed" }),
+        ]);
+        status = `complete; accepted=${accepted}; failed=${failed}`;
+        clearInterval(timer);
+      } else {
+        status = "retrying";
+      }
     } catch (err) {
+      status = "worker-error";
       console.error("[Release email] Worker failed:", err.message);
     } finally {
       running = false;
@@ -121,4 +138,4 @@ function startReleaseEmails() {
   const timer = setInterval(poll, POLL_INTERVAL).unref();
 }
 
-module.exports = { startReleaseEmails };
+module.exports = { startReleaseEmails, getReleaseEmailStatus: () => status };
