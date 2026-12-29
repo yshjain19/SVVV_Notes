@@ -13,7 +13,7 @@ const catchAsync = (fn) => async (req, res, next) => {
 
 const chatReadLimiter = rateLimit({
   windowMs: 60 * 1000,
-  limit: 30,
+  limit: 10,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: "Too many chat requests from this IP. Please try again in a minute.",
