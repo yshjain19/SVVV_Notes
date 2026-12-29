@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
  * Actions:
  *  ADMIN_APPROVED_NOTE   — Admin approved a pending note
  *  ADMIN_REJECTED_NOTE   — Admin rejected a pending/approved note
+ *  ADMIN_REOPENED_NOTE   — Admin returned an approved note to pending
  *  ADMIN_DELETED_NOTE    — Admin permanently deleted a note
  *  ADMIN_DELETED_USER    — Admin deleted a user account
  *  ADMIN_TOGGLED_ADMIN   — Admin changed another user's admin role
@@ -32,6 +33,7 @@ const auditLogSchema = new mongoose.Schema(
       enum: [
         "ADMIN_APPROVED_NOTE",
         "ADMIN_REJECTED_NOTE",
+        "ADMIN_REOPENED_NOTE",
         "ADMIN_DELETED_NOTE",
         "ADMIN_DELETED_USER",
         "ADMIN_TOGGLED_ADMIN",

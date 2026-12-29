@@ -1173,6 +1173,32 @@ async function sendNoteUploadConfirmationEmail(toEmail, name, note, linkedReques
   });
 }
 
+async function sendNoteModerationEmail(toEmail, name, note) {
+  const approved = note.status === "approved";
+  const title = approved ? "Your note was approved" : "Your note was rejected";
+  const message = approved
+    ? "Your upload passed review and is now visible in the Notes library."
+    : "Your upload did not pass review. You can edit the note and submit it for another review.";
+  const url = `${getBaseUrl()}/notes/${note._id}${approved ? "" : "/edit"}`;
+  return sendEmail({
+    to: toEmail,
+    subject: `${title}: ${note.title.replace(/[\r\n]+/g, " ")}`,
+    html: buildNotificationEmail({
+      eyebrow: "Note review",
+      title,
+      name,
+      message,
+      details: [
+        { label: "Note", value: note.title },
+        ...(!approved ? [{ label: "Rejection reason", value: note.rejectionReason }] : []),
+      ],
+      buttonText: approved ? "View your note" : "Edit your note",
+      buttonUrl: url,
+    }),
+    text: `Hello ${name || "Student"},\n\n${title}: ${note.title}\n\n${message}${approved ? "" : `\n\nRejection reason: ${note.rejectionReason}`}\n\n${url}`,
+  });
+}
+
 async function sendFeatureUpdateEmail(toEmail, name, update) {
   const featureUrl = update.url || getBaseUrl();
   return sendEmail({
@@ -1224,6 +1250,7 @@ module.exports = {
   sendNoteRequestCreatedEmail,
   sendNoteRequestFulfilledEmail,
   sendNoteUploadConfirmationEmail,
+  sendNoteModerationEmail,
   sendFeatureUpdateEmail,
   broadcastFeatureUpdate,
   getBaseUrl,

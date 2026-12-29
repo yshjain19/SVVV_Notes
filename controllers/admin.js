@@ -5,6 +5,23 @@ const DownloadLog = require("../models/downloadLog");
 const AuditLog = require("../models/auditLog");
 const { removeStoredFile } = require("./notes");
 const cache = require("../utils/cache");
+const { sendNoteModerationEmail } = require("../utils/emailService");
+
+async function notifyUploader(req, note) {
+  try {
+    const uploader = await User.findById(note.uploadedBy, "email fullName username").lean();
+    if (!uploader?.email || /@google\.oauth$/i.test(uploader.email)) {
+      req.flash("error", "Review saved. The uploader has no deliverable email address.");
+      return;
+    }
+    const result = await sendNoteModerationEmail(uploader.email, uploader.fullName || uploader.username, note);
+    if (result.success) return;
+    console.error("[Note moderation email]", result.error);
+  } catch (err) {
+    console.error("[Note moderation email]", err.message);
+  }
+  req.flash("error", "Review saved, but the uploader's email could not be sent.");
+}
 
 // ── Helper: write an audit log entry ──────────────────────────────────────────
 async function writeAuditLog(adminId, action, { noteId, userId, rejectionReason, noteTitle, targetUsername } = {}) {
@@ -167,7 +184,7 @@ exports.moderationQueue = async (req, res, next) => {
         .sort({ createdAt: -1 })
         .lean(),
       AuditLog.find({
-        action: { $in: ["ADMIN_APPROVED_NOTE", "ADMIN_REJECTED_NOTE", "ADMIN_DELETED_NOTE"] },
+        action: { $in: ["ADMIN_APPROVED_NOTE", "ADMIN_REJECTED_NOTE", "ADMIN_REOPENED_NOTE", "ADMIN_DELETED_NOTE"] },
       })
         .select("action rejectionReason noteTitle targetUsername createdAt adminId")
         .populate("adminId", "username fullName")
@@ -199,21 +216,18 @@ exports.approveNote = async (req, res, next) => {
       req.flash("error", "Invalid note ID format.");
       return res.redirect("/admin/notes");
     }
-    const note = await Note.findById(id);
+    const note = await Note.findOneAndUpdate({ _id: id, status: { $ne: "approved" } }, {
+      $set: { status: "approved", isVerified: true, verifiedBy: req.user._id, verifiedAt: new Date(), rejectionReason: null },
+    }, { new: true });
     if (!note) {
-      req.flash("error", "Note not found.");
+      const exists = await Note.exists({ _id: id });
+      req.flash(exists ? "success" : "error", exists ? "This note is already approved." : "Note not found.");
       return res.redirect("/admin/notes");
     }
 
-    note.status = "approved";
-    note.isVerified = true;
-    note.verifiedBy = req.user._id;
-    note.verifiedAt = new Date();
-    note.rejectionReason = null;
-    await note.save();
-
     // Invalidate cached home, sitemap, and admin metrics
     cache.del("admin:core_metrics");
+    cache.invalidate("notes:*");
     cache.invalidate("home:*");
     cache.invalidate("sitemap:*");
 
@@ -222,6 +236,7 @@ exports.approveNote = async (req, res, next) => {
       noteTitle: note.title,
     });
 
+    await notifyUploader(req, note);
     req.flash("success", `Note "${note.title}" has been approved and is now publicly visible.`);
     res.redirect("/admin/notes");
   } catch (error) {
@@ -237,27 +252,23 @@ exports.rejectNote = async (req, res, next) => {
       req.flash("error", "Invalid note ID format.");
       return res.redirect("/admin/notes");
     }
-    const note = await Note.findById(id);
-    if (!note) {
-      req.flash("error", "Note not found.");
-      return res.redirect("/admin/notes");
-    }
-
-    // Sanitize rejection reason — plain text only, no HTML
-    const rawReason = typeof req.body.rejectionReason === "string"
+    const rawReason = typeof req.body?.rejectionReason === "string"
       ? req.body.rejectionReason.trim().slice(0, 500)
       : "";
     const rejectionReason = rawReason || "This note did not meet our content guidelines.";
 
-    note.status = "rejected";
-    note.isVerified = false;
-    note.verifiedBy = req.user._id;
-    note.verifiedAt = new Date();
-    note.rejectionReason = rejectionReason;
-    await note.save();
+    const note = await Note.findOneAndUpdate({ _id: id, status: { $ne: "rejected" } }, {
+      $set: { status: "rejected", isVerified: false, verifiedBy: req.user._id, verifiedAt: new Date(), rejectionReason },
+    }, { new: true });
+    if (!note) {
+      const exists = await Note.exists({ _id: id });
+      req.flash(exists ? "success" : "error", exists ? "This note is already rejected." : "Note not found.");
+      return res.redirect("/admin/notes");
+    }
 
     // Invalidate cached home, sitemap, and admin metrics
     cache.del("admin:core_metrics");
+    cache.invalidate("notes:*");
     cache.invalidate("home:*");
     cache.invalidate("sitemap:*");
 
@@ -267,6 +278,7 @@ exports.rejectNote = async (req, res, next) => {
       rejectionReason,
     });
 
+    await notifyUploader(req, note);
     req.flash("success", `Note "${note.title}" has been rejected.`);
     res.redirect("/admin/notes");
   } catch (error) {
@@ -355,7 +367,7 @@ exports.deleteUser = async (req, res, next) => {
 };
 
 // ── POST /admin/notes/:id/toggle-verify (legacy — kept for backward compat) ───
-// Now maps to approve if not verified, reject if verified.
+// Approves an unapproved note or returns an approved note to pending.
 exports.toggleVerifyNote = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -363,36 +375,37 @@ exports.toggleVerifyNote = async (req, res, next) => {
       req.flash("error", "Invalid note ID format.");
       return res.redirect("/admin/dashboard");
     }
-    const note = await Note.findById(id);
-    if (!note) {
+    const previous = await Note.findById(id).select("status").lean();
+    if (!previous) {
       req.flash("error", "Note not found.");
       return res.redirect("/admin/dashboard");
     }
 
-    if (note.status === "approved") {
-      // Toggle back to pending
-      note.status = "pending";
-      note.isVerified = false;
-      note.verifiedBy = null;
-      note.verifiedAt = null;
-    } else {
-      // Approve it
-      note.status = "approved";
-      note.isVerified = true;
-      note.verifiedBy = req.user._id;
-      note.verifiedAt = new Date();
-      note.rejectionReason = null;
+    const approve = previous.status !== "approved";
+    const note = await Note.findOneAndUpdate({ _id: id, status: previous.status ?? { $exists: false } }, {
+      $set: {
+        status: approve ? "approved" : "pending",
+        isVerified: approve,
+        verifiedBy: approve ? req.user._id : null,
+        verifiedAt: approve ? new Date() : null,
+        rejectionReason: null,
+      },
+    }, { new: true });
+    if (!note) {
+      req.flash("error", "The note status changed. Refresh and try again.");
+      return res.redirect("/admin/dashboard");
     }
-    await note.save();
 
     cache.del("admin:core_metrics");
+    cache.invalidate("notes:*");
     cache.invalidate("home:*");
     cache.invalidate("sitemap:*");
 
-    await writeAuditLog(req.user._id, note.status === "approved" ? "ADMIN_APPROVED_NOTE" : "ADMIN_REJECTED_NOTE", {
+    await writeAuditLog(req.user._id, approve ? "ADMIN_APPROVED_NOTE" : "ADMIN_REOPENED_NOTE", {
       noteId: note._id,
       noteTitle: note.title,
     });
+    if (approve) await notifyUploader(req, note);
 
     req.flash("success", `Status updated for "${note.title}" → ${note.status}.`);
     res.redirect(`/admin/dashboard?user=${note.uploadedBy}`);

@@ -214,6 +214,8 @@
                         <span class="badge bg-success">✅ Approved</span>
                       <% } else if (log.action === 'ADMIN_REJECTED_NOTE') { %>
                         <span class="badge bg-danger">❌ Rejected</span>
+                      <% } else if (log.action === 'ADMIN_REOPENED_NOTE') { %>
+                        <span class="badge bg-warning text-dark">Pending review</span>
                       <% } else { %>
                         <span class="badge bg-secondary">🗑 Deleted</span>
                       <% } %>
