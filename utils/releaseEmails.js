@@ -1,7 +1,7 @@
 const { setTimeout: pause } = require("node:timers/promises");
 const ReleaseEmail = require("../models/releaseEmail");
 const User = require("../models/user");
-const { getBaseUrl, getUrBackendClient, sendFeatureUpdateEmail } = require("./emailService");
+const { getBaseUrl, getUrBackendClient, isOutboundEmailEnabled, sendFeatureUpdateEmail } = require("./emailService");
 
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY = 5 * 60 * 1000;
@@ -105,6 +105,10 @@ async function runReleaseEmails(release) {
 function startReleaseEmails() {
   const release = process.env.RENDER_GIT_COMMIT?.trim().toLowerCase();
   if (!/^[a-f0-9]{40}$/.test(release || "")) return;
+  if (!isOutboundEmailEnabled()) {
+    status = "mail-paused";
+    return;
+  }
   if (!getUrBackendClient()) {
     status = "mail-unconfigured";
     return;

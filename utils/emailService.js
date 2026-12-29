@@ -1,5 +1,9 @@
 const urBackend = require('@urbackend/sdk').default || require('@urbackend/sdk');
 
+function isOutboundEmailEnabled() {
+  return process.env.SVVV_OUTBOUND_EMAIL_ENABLED?.trim().toLowerCase() === 'true';
+}
+
 /**
  * Get base URL for links in emails (defaults to production custom domain)
  */
@@ -103,6 +107,9 @@ function buildNotificationEmail({ eyebrow, title, name, message, details = [], b
  * @returns {Promise<{success: boolean, id?: string|null, provider?: string, monthlyUsage?: number, monthlyLimit?: number, error?: any}>}
  */
 async function sendEmail(options) {
+  if (!isOutboundEmailEnabled()) {
+    return { success: false, paused: true, error: 'SVVV Notes outbound email is paused.' };
+  }
   const { to, subject, html, text, templateName, templateId, variables } = options || {};
 
   const apiKey = (
@@ -1020,6 +1027,7 @@ async function sendNoteRequestBroadcastEmail(toEmail, recipientName, noteRequest
  * @returns {Promise<{totalRecipients: number, sentCount: number}>}
  */
 async function broadcastNoteRequest(noteRequest, requester) {
+  if (!isOutboundEmailEnabled()) return { totalRecipients: 0, sentCount: 0, paused: true };
   try {
     const User = require("../models/user");
     
@@ -1218,6 +1226,9 @@ async function sendFeatureUpdateEmail(toEmail, name, update) {
 }
 
 async function broadcastFeatureUpdate(update) {
+  if (!isOutboundEmailEnabled()) {
+    return { totalRecipients: 0, sentCount: 0, paused: true, error: 'SVVV Notes outbound email is paused.' };
+  }
   if (!update?.title || !update?.message) {
     return { totalRecipients: 0, sentCount: 0, error: 'Feature title and message are required.' };
   }
@@ -1240,6 +1251,7 @@ async function broadcastFeatureUpdate(update) {
 }
 
 module.exports = {
+  isOutboundEmailEnabled,
   sendEmail,
   sendOTPEmail,
   sendPasswordResetEmail,

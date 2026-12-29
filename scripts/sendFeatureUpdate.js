@@ -1,6 +1,6 @@
 require("dotenv").config();
 const mongoose = require("mongoose");
-const { broadcastFeatureUpdate, getBaseUrl } = require("../utils/emailService");
+const { broadcastFeatureUpdate, getBaseUrl, isOutboundEmailEnabled } = require("../utils/emailService");
 
 function getArg(name) {
   const index = process.argv.indexOf(`--${name}`);
@@ -8,6 +8,7 @@ function getArg(name) {
 }
 
 async function main() {
+  if (!isOutboundEmailEnabled()) throw new Error("SVVV Notes outbound email is paused.");
   const update = {
     title: getArg("title") || process.env.FEATURE_UPDATE_TITLE,
     message: getArg("message") || process.env.FEATURE_UPDATE_MESSAGE,
