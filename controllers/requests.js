@@ -170,6 +170,24 @@ exports.create = async (req, res, next) => {
   }
 };
 
+// Use the same eligibility rules for suggestions and for the final confirmation.
+async function relatedNoteFilter(request) {
+  const escapedSubject = request.subject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const matchingSubjects = await Subject.find({
+    name: { $regex: escapedSubject, $options: "i" },
+  })
+    .select("_id")
+    .lean();
+  const matchingSubjectIds = matchingSubjects.map((s) => s._id);
+  return {
+    status: "approved",
+    $or: [
+      { subject: { $in: matchingSubjectIds } },
+      { course: request.course, semester: request.semester },
+    ],
+  };
+}
+
 exports.show = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -188,22 +206,8 @@ exports.show = async (req, res, next) => {
       return res.redirect("/requests");
     }
 
-    // Find any existing approved notes matching the subject or course/semester to suggest to the requester
-    const escapedSubject = request.subject.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const matchingSubjects = await Subject.find({
-      name: { $regex: escapedSubject, $options: "i" },
-    })
-      .select("_id")
-      .lean();
-    const matchingSubjectIds = matchingSubjects.map((s) => s._id);
-
-    const relatedNotes = await Note.find({
-      status: "approved",
-      $or: [
-        { subject: { $in: matchingSubjectIds } },
-        { course: request.course, semester: request.semester },
-      ],
-    })
+    const relatedNotes = await Note.find(await relatedNoteFilter(request))
+      .sort({ createdAt: -1, _id: -1 })
       .select("title description course semester createdAt downloadCount isVerified subject uploadedBy fileUrl")
       .populate("uploadedBy", "username fullName isAdmin avatar")
       .populate("subject", "name")
@@ -215,6 +219,7 @@ exports.show = async (req, res, next) => {
       metaDescription: `Student request for ${request.subject} (${request.course} Sem ${request.semester}) on SVVV_Notes.`,
       request,
       relatedNotes,
+      previewId: typeof req.query.useNote === "string" ? req.query.useNote : "",
     });
   } catch (error) {
     next(error);
@@ -243,9 +248,9 @@ exports.fulfill = async (req, res, next) => {
       return res.redirect(`/requests/${id}`);
     }
 
-    if (req.body.noteId) {
-      const note = mongoose.isObjectIdOrHexString(req.body.noteId)
-        ? await Note.findOne({ _id: req.body.noteId, status: "approved" })
+    if (Object.hasOwn(req.body, "noteId")) {
+      const note = request.status === "Open" && mongoose.isObjectIdOrHexString(req.body.noteId)
+        ? await Note.findOne({ _id: req.body.noteId, ...await relatedNoteFilter(request) })
         : null;
       const linked = note && await fulfillWithApprovedNote(id, note);
       if (linked) req.flash("success", "Request fulfilled with the approved note.");

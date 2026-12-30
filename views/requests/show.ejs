@@ -1,4 +1,5 @@
 <% layout('layouts/boilerplate') %>
+<% const canManage = currentUser && (request.requestedBy?._id?.equals(currentUser._id) || currentUser.isAdmin); %>
 <section class="py-5" style="background: var(--bg); min-height: calc(100vh - 70px);">
   <div class="container">
     <div class="mb-4">
@@ -48,7 +49,7 @@
                 </div>
               </div>
               <a href="/notes/<%= request.fulfilledWith._id %>" class="btn btn-sm btn-success">
-                <i class="bi bi-file-earmark-pdf me-1"></i>View Uploaded Note
+                <i class="bi bi-file-earmark-pdf me-1"></i>View Linked Note
               </a>
             </div>
           <% } else if (request.status === "Fulfilled") { %>
@@ -63,7 +64,7 @@
             </a>
             <% } %>
 
-            <% if(currentUser && (request.requestedBy?._id?.equals(currentUser._id) || currentUser.isAdmin)){ %>
+            <% if (canManage){ %>
               <div class="d-flex gap-2">
                 <form action="/requests/<%= request._id %>/fulfill" method="POST" class="d-inline">
                   <button class="btn btn-outline-secondary btn-sm" type="submit">
@@ -81,7 +82,25 @@
           </div>
         </div>
 
-        <!-- Related Notes in Library (if any) -->
+        <!-- Preview is read-only. Only the confirmation form changes the request. -->
+        <% const canLink = canManage && request.status === "Open"; %>
+        <% const selected = canLink && previewId && relatedNotes.find(note => String(note._id) === previewId); %>
+        <% if (canLink && previewId) { %>
+          <div id="confirm-note" class="card shadow-sm p-4 mb-4">
+            <% if (selected) { %>
+              <h2 class="h5">Use this note to fulfil the request?</h2>
+              <p class="text-break"><a href="/notes/<%= selected._id %>"><%= selected.title %></a></p>
+              <p>This will mark the request as fulfilled and link the existing note.</p>
+              <form method="POST" action="/requests/<%= request._id %>/fulfill" class="d-flex gap-2 flex-wrap">
+                <input type="hidden" name="noteId" value="<%= selected._id %>">
+                <button type="submit" class="btn btn-primary">Confirm and fulfil</button>
+                <a href="/requests/<%= request._id %>#related-notes" class="btn btn-light">Cancel</a>
+              </form>
+            <% } else { %>
+              <p class="mb-0">This note is no longer in the suggestions. Please choose another note.</p>
+            <% } %>
+          </div>
+        <% } %>
         <% if(relatedNotes && relatedNotes.length > 0){ %>
           <div class="card border-0 shadow-sm p-4" style="background: var(--card-bg); border-radius: var(--radius); border: 1px solid var(--border) !important;">
             <h5 class="fw-bold text-dark mb-3">
@@ -90,20 +109,27 @@
             <p class="text-secondary small mb-3">
               We found matching study notes for <strong><%= request.subject %></strong> / <strong><%= request.course %> (Sem <%= request.semester %>)</strong> that might help right away:
             </p>
-            <div class="list-group list-group-flush">
+            <div id="related-notes" class="list-group list-group-flush">
               <% relatedNotes.forEach(note => { %>
-                <a href="/notes/<%= note._id %>" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center px-0 py-3 border-bottom">
-                  <div class="d-flex align-items-center gap-3">
-                    <div class="pdf-icon" style="width: 36px; height: 36px; font-size: 1.1rem;">
-                      <i class="bi bi-file-earmark-pdf"></i>
+                <div class="list-group-item d-flex flex-wrap justify-content-between align-items-center gap-3 px-0 py-3">
+                  <a href="/notes/<%= note._id %>" class="text-decoration-none text-break">
+                    <div class="d-flex align-items-center gap-3">
+                      <div class="pdf-icon" style="width: 36px; height: 36px; font-size: 1.1rem;">
+                        <i class="bi bi-file-earmark-pdf"></i>
+                      </div>
+                      <div>
+                        <h6 class="mb-0 text-dark fw-bold"><%= note.title %></h6>
+                        <small class="text-muted"><%= note.subject?.name || request.subject %> · by <%= note.uploadedBy?.fullName || note.uploadedBy?.username || 'Student' %></small>
+                      </div>
                     </div>
-                    <div>
-                      <h6 class="mb-0 text-dark fw-bold"><%= note.title %></h6>
-                      <small class="text-muted"><%= note.subject?.name || request.subject %> · by <%= note.uploadedBy?.fullName || note.uploadedBy?.username || 'Student' %></small>
-                    </div>
+                  </a>
+                  <div class="d-flex flex-wrap gap-2">
+                    <a class="btn btn-sm btn-light" href="/notes/<%= note._id %>">View Note →</a>
+                    <% if (canLink) { %>
+                      <a class="btn btn-sm btn-outline-primary" href="/requests/<%= request._id %>?useNote=<%= note._id %>#confirm-note">Use this note</a>
+                    <% } %>
                   </div>
-                  <span class="btn btn-sm btn-light">View Note →</span>
-                </a>
+                </div>
               <% }) %>
             </div>
           </div>

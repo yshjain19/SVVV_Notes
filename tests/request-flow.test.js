@@ -130,3 +130,78 @@ test("manual resolution, reopen and dashboard approval respect pending status", 
   assert.equal((await read(request)).fulfilledWith, undefined);
   assert.equal((await read(request)).status, "Open");
 });
+
+async function libraryNote(overrides = {}) {
+  const subject = await require("../models/subject").findOneAndUpdate(
+    { name: fields.subject }, { $setOnInsert: { name: fields.subject } }, { upsert: true, new: true },
+  );
+  return Note.create({
+    ...fields, subject: subject._id, title: "DBMS " + randomUUID(), status: "approved",
+    uploadedBy: peer._id, fileUrl: "https://example.invalid/library.pdf", ...overrides,
+  });
+}
+
+async function detail(request, user, useNote) {
+  const data = await run(requests.show, user, { params: { id: request.id }, query: { useNote } });
+  return require("ejs").renderFile(require("node:path").join(__dirname, "../views/requests/show.ejs"),
+    { ...data, layout() {}, currentUser: user });
+}
+
+const link = (request, user, noteId) => run(requests.fulfill, user, {
+  params: { id: request.id }, body: { noteId },
+});
+
+test("preview and cancel leave the request open, repeated confirmation links just once", async () => {
+  const request = await ask();
+  const note = await libraryNote();
+  const preview = await detail(request, owner, note.id);
+  assert.ok(preview.includes('name="noteId" value="' + note.id + '"'));
+  assert.ok(preview.split('id="confirm-note"')[1].split("</form>")[0].includes(note.title));
+  assert.ok(preview.includes('/requests/' + request.id + '#related-notes'));
+  const cancelled = await detail(request, owner);
+  assert.doesNotMatch(cancelled, /Confirm and fulfil/);
+  assert.match(cancelled, /Use this note/);
+  assert.equal((await read(request)).status, "Open");
+  assert.equal(fulfilled().length, 0);
+  await run(requests.index, owner);
+  await Promise.all([link(request, owner, note.id), link(request, owner, note.id)]);
+  assert.equal(fulfilled().length, 1);
+  assert.equal(fulfilled()[0].args[0], owner.email);
+  const list = await run(requests.index, owner);
+  const row = list.requests.find(r => r._id.equals(request._id));
+  assert.equal(row.status, "Fulfilled");
+  assert.ok(row.fulfilledWith._id.equals(note._id));
+  const html = await detail(request, owner);
+  assert.ok(html.includes('/notes/' + note.id + '" class="btn btn-sm btn-success"'));
+  assert.doesNotMatch(html, /Use this note|Confirm and fulfil/);
+});
+
+test("only requester and admin can link a suggested note", async () => {
+  const request = await ask();
+  const note = await libraryNote();
+  for (const user of [null, peer]) {
+    assert.doesNotMatch(await detail(request, user, note.id), /Use this note|Confirm and fulfil/);
+  }
+  await link(request, peer, note.id);
+  assert.equal((await read(request)).status, "Open");
+  assert.match(await detail(request, moderator, note.id), /Confirm and fulfil/);
+  await link(request, moderator, note.id);
+  assert.ok((await read(request)).fulfilledWith.equals(note._id));
+  assert.equal(fulfilled().length, 1);
+});
+
+test("recheck approval and relevance when confirming an existing note", async () => {
+  const request = await ask();
+  const note = await libraryNote();
+  assert.match(await detail(request, owner, note.id), /Confirm and fulfil/);
+  await Note.updateOne({ _id: note._id }, { status: "rejected" });
+  await link(request, owner, note.id);
+  assert.doesNotMatch(await detail(request, owner, note.id), /Confirm and fulfil/);
+  await note.deleteOne();
+  await link(request, owner, note.id);
+  const unrelated = await libraryNote({ subject: new mongoose.Types.ObjectId(), semester: "II" });
+  await link(request, owner, unrelated.id);
+  await link(request, owner, "");
+  assert.equal((await read(request)).status, "Open");
+  assert.equal(fulfilled().length, 0);
+});
