@@ -14,7 +14,9 @@ const helmet = require("helmet");
 const compression = require("compression");
 const rateLimit = require("express-rate-limit");
 const cache = require("./utils/cache");
-const { startReleaseEmails, getReleaseEmailStatus } = require("./utils/releaseEmails");
+const { getBaseUrl: emailBaseUrl, broadcastFeatureUpdate } = require("./utils/emailService");
+const announcement = require("./config/announcement.json");
+let releaseEmailStatus = "no-announcement";
 
 if (process.env.NODE_ENV !== "production") {
   try {
@@ -125,14 +127,11 @@ function escapeXml(unsafe) {
 }
 
 function getBaseUrl(req) {
-  if (process.env.BASE_URL) {
-    return process.env.BASE_URL.replace(/\/+$/, "");
-  }
-  if (process.env.SITE_URL) {
-    return process.env.SITE_URL.replace(/\/+$/, "");
+  if (process.env.BASE_URL || process.env.SITE_URL || process.env.NODE_ENV === "production") {
+    return emailBaseUrl();
   }
   const forwardedProto = req.get("x-forwarded-proto");
-  const host = req.get("x-forwarded-host") || req.get("host") || "svvvnotes.bitbros.in";
+  const host = req.get("x-forwarded-host") || req.get("host") || "svvv-notes.onrender.com";
   const protocol = forwardedProto || (process.env.NODE_ENV === "production" ? "https" : req.protocol || "https");
   return `${protocol}://${host}`.replace(/\/+$/, "");
 }
@@ -371,7 +370,7 @@ app.get("/sitemap.xml", async (req, res) => {
 app.get("/health", (req, res) => {
   if (process.env.RENDER_GIT_COMMIT) {
     res.set("X-Deploy-Commit", process.env.RENDER_GIT_COMMIT);
-    res.set("X-Release-Email-Status", getReleaseEmailStatus());
+    res.set("X-Release-Email-Status", releaseEmailStatus);
   }
   res.status(200).send("SVVV Notes is running");
 });
@@ -450,7 +449,16 @@ async function main() {
 
   app.listen(port, () => {
     console.log(`SVVV_Notes running at http://localhost:${port}`);
-    startReleaseEmails();
+    // Ordinary commits never notify students. Publish only reviewed release notes.
+    if (process.env.RENDER_GIT_COMMIT && announcement.title && announcement.message) {
+      releaseEmailStatus = "sending";
+      broadcastFeatureUpdate(announcement).then(result => {
+        releaseEmailStatus = result.failedCount ? "review-needed" : "complete";
+      }).catch(error => {
+        releaseEmailStatus = "review-needed";
+        console.error("[Feature announcement]", error.message);
+      });
+    }
   });
 }
 

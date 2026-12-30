@@ -4,12 +4,19 @@ function isOutboundEmailEnabled() {
   return (process.env.SVVV_OUTBOUND_EMAIL_ENABLED ?? 'true').trim().toLowerCase() === 'true';
 }
 
-/**
- * Get base URL for links in emails (defaults to production custom domain)
- */
+const { broadcast, prepareUpdate } = require('./releaseEmails');
+const productionSite = 'https://svvv-notes.onrender.com';
+
+function siteLink(value) {
+  const url = new URL(value || productionSite, productionSite);
+  if (/^(www\.)?svvvnotes\.(bitbros\.in|bitproof\.com)$/i.test(url.hostname)) {
+    return productionSite + url.pathname + url.search + url.hash;
+  }
+  return /^https?:$/.test(url.protocol) ? url.href : productionSite;
+}
+
 function getBaseUrl() {
-  const url = process.env.BASE_URL || process.env.SITE_URL || 'https://svvvnotes.bitbros.in';
-  return url.replace(/\/+$/, '');
+  return siteLink(process.env.BASE_URL || process.env.SITE_URL).replace(/\/+$/, '');
 }
 
 /**
@@ -56,7 +63,7 @@ function escapeHtml(value) {
     .replace(/'/g, '&#039;');
 }
 
-function buildNotificationEmail({ eyebrow, title, name, message, details = [], buttonText, buttonUrl, footer, review }) {
+function buildNotificationEmail({ eyebrow, title, name, message, points = [], details = [], buttonText, buttonUrl, footer, review }) {
   const siteUrl = getBaseUrl();
   const safeUrl = typeof buttonUrl === 'string' && /^https?:\/\//i.test(buttonUrl) ? buttonUrl : siteUrl;
   const actionUrl = escapeHtml(safeUrl);
@@ -106,10 +113,11 @@ function buildNotificationEmail({ eyebrow, title, name, message, details = [], b
       ${status ? `<p style="margin:0 0 18px"><span style="display:inline-block;padding:3px 10px;border-radius:6px;background-color:${status.background};color:${status.color};font-size:14px;font-weight:700">${status.label}</span></p>` : ''}
       <p style="margin:0 0 10px">Hello <strong>${escapeHtml(name || 'Student')}</strong>,</p>
       <p style="margin:0 0 20px;color:#43546b">${escapeHtml(message)}</p>
+      ${points.length ? `<ul style="padding-left:22px;margin:0 0 20px;color:#243855">${points.map(point =>
+        `<li style="margin-bottom:10px">${escapeHtml(point)}</li>`).join('')}</ul>` : ''}
       ${detailRows ? `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" bgcolor="#f1f5fb" style="table-layout:fixed;border-radius:8px;padding:6px 0">${detailRows}</table>` : ''}
       ${reason}
-      ${buttonText ? `<table class="mail-action" role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td align="center" bgcolor="#1746ad" style="border-radius:8px;mso-padding-alt:13px 22px"><a href="${actionUrl}" style="display:inline-block;background-color:#1746ad;border-radius:8px;color:#fff;text-decoration:none;padding:13px 22px;font-weight:700;line-height:22px">${escapeHtml(buttonText)}</a></td></tr></table>
-      <p style="margin:18px 0 0;color:#52637b;font-size:13px;line-height:20px">If the button doesn’t open, use this link:<br><a href="${actionUrl}" style="color:#1746ad;word-break:break-all">${escapeHtml(safeUrl.replace(/^https?:\/\//i, ''))}</a></p>` : ''}
+      ${buttonText ? `<table class="mail-action" role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px"><tr><td align="center" bgcolor="#1746ad" style="border-radius:8px;mso-padding-alt:13px 22px"><a href="${actionUrl}" style="display:inline-block;background-color:#1746ad;border-radius:8px;color:#fff;text-decoration:none;padding:13px 22px;font-weight:700;line-height:22px">${escapeHtml(buttonText)}</a></td></tr></table>` : ''}
       ${footer ? `<p style="margin:20px 0 0;color:#52637b;font-size:13px;line-height:20px">${escapeHtml(footer)}</p>` : ''}
     </td></tr>
     <tr><td class="mail-section" bgcolor="#f1f5fb" style="padding:18px 32px;border-top:1px solid #dbe4ef;color:#52637b;font-size:13px;line-height:19px">SVVV Notes · ${new Date().getFullYear()}</td></tr>
@@ -200,7 +208,7 @@ async function sendEmail(options) {
     const messageId = response?.id || null;
     const provider = response?.provider || 'default';
     console.log(
-      `[urBackend Mail Success] Email delivered to: ${Array.isArray(to) ? to.join(', ') : to} (ID: ${messageId || 'N/A'}, Provider: ${provider})`
+      `[urBackend Mail Success] Provider accepted message for: ${Array.isArray(to) ? to.join(', ') : to} (ID: ${messageId || 'N/A'}, Provider: ${provider})`
     );
 
     return {
@@ -475,6 +483,7 @@ async function sendPasswordResetEmail(toEmail, resetUrlOrToken, name) {
   if (!resetUrl.startsWith('http://') && !resetUrl.startsWith('https://')) {
     resetUrl = `${siteUrl}/reset-password/${resetUrlOrToken}`;
   }
+  resetUrl = siteLink(resetUrl);
 
   const year = new Date().getFullYear();
 
@@ -569,26 +578,6 @@ async function sendPasswordResetEmail(toEmail, resetUrlOrToken, name) {
       font-size: 15px;
       box-shadow: 0 4px 14px rgba(79, 70, 229, 0.35);
     }
-    .fallback-box {
-      background-color: #f8fafc;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 16px;
-      margin: 28px 0;
-      font-size: 12px;
-    }
-    .fallback-label {
-      font-weight: 600;
-      color: #64748b;
-      margin-bottom: 6px;
-    }
-    .fallback-url {
-      color: #4f46e5;
-      word-break: break-all;
-      font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
-      font-size: 12px;
-      line-height: 1.5;
-    }
     .expiry-note {
       background-color: #f1f5f9;
       border-radius: 8px;
@@ -657,11 +646,6 @@ async function sendPasswordResetEmail(toEmail, resetUrlOrToken, name) {
 
       <div class="expiry-note">
         ⏱️ <strong>This reset link will expire in 60 minutes.</strong>
-      </div>
-
-      <div class="fallback-box">
-        <div class="fallback-label">Having trouble with the button? Copy and paste this URL into your browser:</div>
-        <div class="fallback-url">${resetUrl}</div>
       </div>
 
       <div class="security-callout">
@@ -1111,28 +1095,29 @@ async function broadcastNoteRequest(noteRequest, requester) {
 
 async function sendAccountActivityEmail(toEmail, name, activity, context = {}) {
   const isLogin = activity === 'login';
+  const welcome = isLogin && context.firstSignIn;
   const occurredAt = context.occurredAt || new Date();
   const details = [
     { label: 'Activity', value: isLogin ? 'Successful sign in' : 'Signed out' },
     { label: 'Time', value: new Date(occurredAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' }) + ' IST' },
   ];
   if (context.ip) details.push({ label: 'IP address', value: context.ip });
-  if (context.method) details.push({ label: 'Method', value: context.method });
+
 
   const message = isLogin
-    ? 'Your SVVV Notes account was just signed in successfully. If this was not you, reset your password immediately.'
+    ? `${welcome ? 'Welcome to SVVV Notes! ' : ''}You signed in with ${context.method || 'your account'}. If this was you, no action is needed. Otherwise, change your password immediately.`
     : 'Your SVVV Notes session was signed out successfully.';
 
   return sendEmail({
     to: toEmail,
-    subject: isLogin ? 'New sign-in to your SVVV Notes account' : 'You signed out of SVVV Notes',
+    subject: welcome ? 'Welcome to SVVV Notes — your first sign-in' : isLogin ? 'New sign-in to your SVVV Notes account' : 'You signed out of SVVV Notes',
     html: buildNotificationEmail({
       eyebrow: 'Account activity',
-      title: isLogin ? 'New Sign-in' : 'Signed Out',
+      title: welcome ? 'Welcome to SVVV Notes' : isLogin ? 'New sign-in' : 'Signed out',
       name,
       message,
       details,
-      buttonText: isLogin ? 'Review Your Account' : 'Sign In Again',
+      buttonText: isLogin ? 'Open SVVV Notes' : 'Sign In Again',
       buttonUrl: `${getBaseUrl()}${isLogin ? '/notes' : '/login'}`,
       footer: isLogin ? 'Security tip: SVVV Notes will never ask for your password or OTP by email.' : '',
     }),
@@ -1235,46 +1220,28 @@ async function sendNoteModerationEmail(toEmail, name, note) {
 }
 
 async function sendFeatureUpdateEmail(toEmail, name, update) {
-  const featureUrl = update.url || getBaseUrl();
+  const { title, points } = prepareUpdate(update);
+  const featureUrl = siteLink(update.url || getBaseUrl());
   return sendEmail({
     to: toEmail,
-    subject: `New on SVVV Notes: ${update.title}`,
+    subject: `SVVV Notes | ${title}`,
     html: buildNotificationEmail({
-      eyebrow: 'Product update',
-      title: update.title,
+      eyebrow: 'What’s new',
+      title,
       name,
-      message: update.message,
-      buttonText: update.buttonText || 'See What’s New',
+      message: 'Here’s what you can do now.',
+      points,
+      buttonText: update.buttonText || 'Open SVVV Notes',
       buttonUrl: featureUrl,
-      footer: 'You are receiving this because you have an SVVV Notes account.',
     }),
-    text: `Hello ${name || 'Student'},\n\nNew on SVVV Notes: ${update.title}\n\n${update.message}\n\n${featureUrl}`,
+    text: `Hello ${name || 'Student'},\n\n${title}\n\n${points.map(p => '- ' + p).join('\n')}\n\n${featureUrl}`,
   });
 }
 
 async function broadcastFeatureUpdate(update) {
-  if (!isOutboundEmailEnabled()) {
-    return { totalRecipients: 0, sentCount: 0, paused: true, error: 'SVVV Notes outbound email is paused.' };
-  }
-  if (!update?.title || !update?.message) {
-    return { totalRecipients: 0, sentCount: 0, error: 'Feature title and message are required.' };
-  }
-  const User = require('../models/user');
-  const users = await User.find(
-    { email: { $exists: true, $nin: [null, ''] }, isEmailVerified: true },
-    'email username fullName',
-  ).lean();
-  let sentCount = 0;
-  const batchSize = 5;
-  for (let i = 0; i < users.length; i += batchSize) {
-    const results = await Promise.all(
-      users.slice(i, i + batchSize).map((user) =>
-        sendFeatureUpdateEmail(user.email, user.fullName || user.username || 'Student', update),
-      ),
-    );
-    sentCount += results.filter((result) => result?.success).length;
-  }
-  return { totalRecipients: users.length, sentCount };
+  if (!isOutboundEmailEnabled()) throw new Error('SVVV Notes outbound email is paused.');
+  if (!getUrBackendClient()) throw new Error('Email provider is not configured.');
+  return broadcast(update, sendFeatureUpdateEmail);
 }
 
 module.exports = {

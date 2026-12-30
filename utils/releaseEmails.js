@@ -1,157 +1,74 @@
+const { createHash } = require("node:crypto");
 const { setTimeout: pause } = require("node:timers/promises");
 const ReleaseEmail = require("../models/releaseEmail");
 const User = require("../models/user");
-const { getBaseUrl, getUrBackendClient, isOutboundEmailEnabled, sendFeatureUpdateEmail } = require("./emailService");
 
-const MAX_ATTEMPTS = 3;
-const RETRY_DELAY = 5 * 60 * 1000;
-const SEND_LEASE = 15 * 60 * 1000;
-const POLL_INTERVAL = 60 * 1000;
-const SILENT_ROLLOUT_MARKER = "control:footer-contribution-copy";
-const emailPattern = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
-let status = "inactive";
+const digest = value => createHash("sha256").update(value).digest("hex");
+function inboxKey(email) {
+  const [local, host] = email.trim().toLowerCase().split("@");
+  if (host !== "gmail.com" && host !== "googlemail.com") return local + "@" + host;
+  return local.split("+")[0].replaceAll(".", "") + "@gmail.com";
+}
 
-async function deliver(release, user, update) {
-  const id = release + ":" + user._id;
-  const now = new Date();
-  // The default MongoDB _id index keeps these records unique across replicas.
-  await ReleaseEmail.updateOne({ _id: id }, {
-    $setOnInsert: { release, state: "pending", attempts: 0, nextAttemptAt: now },
-  }, { upsert: true }).catch((err) => {
-    if (err.code !== 11000) throw err;
-  });
-
-  // If an instance exits during a send, another pass can recover the lease.
-  await ReleaseEmail.updateOne(
-    { _id: id, state: "sending", attempts: { $gte: MAX_ATTEMPTS }, nextAttemptAt: { $lte: now } },
-    { $set: { state: "failed" } },
-  );
-  const claim = await ReleaseEmail.findOneAndUpdate({
-    _id: id,
-    state: { $in: ["pending", "sending", "retry"] },
-    attempts: { $lt: MAX_ATTEMPTS },
-    nextAttemptAt: { $lte: now },
-  }, {
-    $inc: { attempts: 1 },
-    $set: { state: "sending", nextAttemptAt: new Date(now.getTime() + SEND_LEASE) },
-  }, { new: true }).lean();
-  if (!claim) return false;
-
+// Reserve before calling the provider. Never reclaim an ambiguous send after a
+// timeout or restart: the provider might already have accepted the message.
+async function sendOnce(release, recipient, send, expiresAt) {
+  const _id = release + ":" + digest(recipient);
+  try {
+    await ReleaseEmail.create({ _id, release, state: "sending", attempts: 1, expiresAt });
+  } catch (err) {
+    if (err.code === 11000) return { success: false, skipped: true };
+    throw err;
+  }
   let result;
   try {
-    result = await sendFeatureUpdateEmail(user.email, user.fullName || user.username, update);
-  } catch (err) {
-    console.error("[Release email] Unexpected send error:", err.message);
+    result = await send();
+    return result;
+  } finally {
+    await ReleaseEmail.updateOne({ _id }, { $set: {
+      state: result?.success ? "accepted" : "failed",
+      providerId: result?.id || null,
+    } });
   }
-  const state = result?.success ? "accepted" : claim.attempts < MAX_ATTEMPTS ? "retry" : "failed";
-  await ReleaseEmail.updateOne({ _id: id, state: "sending", attempts: claim.attempts }, {
-    $set: {
-      state,
-      ...(result?.id ? { providerId: String(result.id) } : {}),
-      nextAttemptAt: state === "retry" ? new Date(Date.now() + RETRY_DELAY) : null,
-    },
-  });
-  return state;
 }
 
-async function runReleaseEmails(release) {
-  const campaignId = "campaign:" + release;
-  let campaign = await ReleaseEmail.findById(campaignId).lean();
-  if (!campaign) {
-    await ReleaseEmail.updateOne({ _id: campaignId }, {
-      $setOnInsert: { release, state: "pending", nextAttemptAt: new Date() },
-    }, { upsert: true }).catch((err) => {
-      if (err.code !== 11000) throw err;
-    });
-    campaign = await ReleaseEmail.findById(campaignId).lean();
+function prepareUpdate(update) {
+  const title = update?.title?.trim();
+  const points = (update?.message || "").split(/\r?\n/)
+    .map(line => line.trim().replace(/^[-*•]\s+/, "")).filter(Boolean);
+  if (!title || !points.length || /[\r\n]/.test(title)) throw new Error("Provide a title and at least one change.");
+  if (/^a new svvv notes update is live$/i.test(title) || /^svvv notes has been updated\./i.test(points[0])) {
+    throw new Error("Describe what students can do in this update.");
   }
-  if (campaign.state === "complete") return true;
+  // Changes to the subject, button or deployment must not resend the same news.
+  const identity = points.map(p => p.toLowerCase().replace(/\s+/g, " ").replace(/[.!]+$/, "")).sort();
+  return { ...update, title, points, message: points.join("\n"), release: "feature:" + digest(JSON.stringify(identity)) };
+}
 
-  const update = {
-    title: "A new SVVV Notes update is live",
-    message: "SVVV Notes has been updated. Sign in to see the latest changes, browse study material, or continue your conversations.",
-    url: getBaseUrl(),
-    buttonText: "Open SVVV Notes",
-  };
+async function broadcast(update, send) {
+  const prepared = prepareUpdate(update);
+  const { release } = prepared;
+  const campaign = await ReleaseEmail.findOneAndUpdate(
+    { _id: "campaign:" + release },
+    { $setOnInsert: { release, state: "pending", nextAttemptAt: new Date() } },
+    { upsert: true, new: true },
+  ).lean();
+  if (campaign.state === "complete") return { totalRecipients: 0, sentCount: 0, alreadyComplete: true };
   const users = User.find({
     $or: [{ isEmailVerified: true }, { isAdmin: true }],
-    $and: [{ $or: [
-      { createdAt: { $lte: campaign.nextAttemptAt } },
-      { createdAt: { $exists: false } },
-    ] }],
+    $and: [{ $or: [{ createdAt: { $lte: campaign.nextAttemptAt } }, { createdAt: { $exists: false } }] }],
   }, "email fullName username").lean().cursor();
-  let accepted = 0;
+  let sentCount = 0;
   for await (const user of users) {
-    if (!emailPattern.test(user.email || "") || /@google\.oauth$/i.test(user.email)) continue;
-    const state = await deliver(release, user, update);
-    if (state) {
-      if (state === "accepted") accepted++;
-      await pause(600);
-    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user.email || "") || /@google\.oauth$/i.test(user.email)) continue;
+    const result = await sendOnce(release, inboxKey(user.email), () =>
+      send(user.email, user.fullName || user.username || "Student", prepared));
+    if (result.success) sentCount++;
+    if (!result.skipped) await pause(600);
   }
-  if (accepted) console.log(`[Release email] ${release.slice(0, 12)}: provider accepted ${accepted} new messages`);
-  const pending = await ReleaseEmail.exists({
-    release,
-    _id: { $ne: campaignId },
-    state: { $in: ["pending", "sending", "retry"] },
-  });
-  if (!pending) {
-    await ReleaseEmail.updateOne({ _id: campaignId }, { $set: { state: "complete" } });
-    const failed = await ReleaseEmail.countDocuments({ release, state: "failed" });
-    console.log(`[Release email] ${release.slice(0, 12)}: campaign finished; ${failed} failed after retries`);
-  }
-  return !pending;
+  const failedCount = await ReleaseEmail.countDocuments({ release, state: { $in: ["failed", "sending"] } });
+  if (!failedCount) await ReleaseEmail.updateOne({ _id: campaign._id }, { $set: { state: "complete" } });
+  return { sentCount, totalRecipients: sentCount + failedCount, failedCount };
 }
 
-function startReleaseEmails() {
-  const release = process.env.RENDER_GIT_COMMIT?.trim().toLowerCase();
-  if (!/^[a-f0-9]{40}$/.test(release || "")) return;
-  if (!isOutboundEmailEnabled()) {
-    status = "mail-paused";
-    return;
-  }
-  if (!getUrBackendClient()) {
-    status = "mail-unconfigured";
-    return;
-  }
-  status = "scheduled";
-
-  let running = false;
-  async function poll() {
-    if (running) return;
-    running = true;
-    status = "sending";
-    try {
-      // Bind this silent rollout to its first Render commit across restarts and replicas.
-      const silentRollout = await ReleaseEmail.findOneAndUpdate(
-        { _id: SILENT_ROLLOUT_MARKER },
-        { $setOnInsert: { release, state: "complete" } },
-        { upsert: true, new: true, timestamps: false },
-      ).lean();
-      if (silentRollout.release === release) {
-        status = "mail-enabled; release-announcement-skipped";
-        clearInterval(timer);
-        return;
-      }
-      if (await runReleaseEmails(release)) {
-        const [accepted, failed] = await Promise.all([
-          ReleaseEmail.countDocuments({ release, state: "accepted" }),
-          ReleaseEmail.countDocuments({ release, state: "failed" }),
-        ]);
-        status = `complete; accepted=${accepted}; failed=${failed}`;
-        clearInterval(timer);
-      } else {
-        status = "retrying";
-      }
-    } catch (err) {
-      status = "worker-error";
-      console.error("[Release email] Worker failed:", err.message);
-    } finally {
-      running = false;
-    }
-  }
-  setTimeout(poll, 8000).unref();
-  const timer = setInterval(poll, POLL_INTERVAL).unref();
-}
-
-module.exports = { startReleaseEmails, getReleaseEmailStatus: () => status };
+module.exports = { broadcast, prepareUpdate, sendOnce };

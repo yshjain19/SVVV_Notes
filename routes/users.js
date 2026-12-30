@@ -41,6 +41,7 @@ router
   .get(users.renderLogin)
   .post(
     loginLimiter,
+    users.captureSignIn,
     regenerateSession,
     // Invalid passwords redirect back with a friendly flash message.
     passport.authenticate("local", {
@@ -62,6 +63,7 @@ router.get(
 
 router.get(
   "/auth/google/callback",
+  users.captureSignIn,
   passport.authenticate("google", {
     failureRedirect: "/login",
     failureFlash: true,

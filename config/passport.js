@@ -2,7 +2,6 @@ const passport = require("passport");
 const LocalStrategy = require("passport-local");
 const GoogleStrategy = require("passport-google-oauth20").Strategy;
 const User = require("../models/user");
-const { sendWelcomeEmail } = require("../utils/emailService");
 const { isBlockedEmailDomain, logBlockedDomainAttempt } = require("../utils/emailDomainBlock");
 
 const RESERVED_USERNAMES = [
@@ -96,14 +95,6 @@ passport.use(
           if (!user.isEmailVerified) {
             user.isEmailVerified = true;
           }
-          if (!user.hasReceivedWelcomeEmail && user.email && !user.email.includes("@google.oauth")) {
-            try {
-              const result = await sendWelcomeEmail(user.email, user.fullName || user.username);
-              user.hasReceivedWelcomeEmail = Boolean(result.success);
-            } catch (mailErr) {
-              console.error("Failed to send welcome email for Google user:", mailErr?.message || mailErr);
-            }
-          }
           await user.save();
           return done(null, user);
         }
@@ -122,14 +113,6 @@ passport.use(
                 user.avatar.url.includes("avatar-"))
             ) {
               user.avatar = { url: photoUrl };
-            }
-            if (!user.hasReceivedWelcomeEmail && user.email && !user.email.includes("@google.oauth")) {
-              try {
-                const result = await sendWelcomeEmail(user.email, user.fullName || user.username);
-                user.hasReceivedWelcomeEmail = Boolean(result.success);
-              } catch (mailErr) {
-                console.error("Failed to send welcome email for Google user:", mailErr?.message || mailErr);
-              }
             }
             await user.save();
             return done(null, user);
@@ -158,19 +141,8 @@ passport.use(
 
         await newUser.save();
 
-        // Send welcome email to first-time Google sign up user
-        if (email && !email.includes("@google.oauth")) {
-          try {
-            const result = await sendWelcomeEmail(newUser.email, newUser.fullName || newUser.username);
-            if (result.success) {
-              newUser.hasReceivedWelcomeEmail = true;
-              await newUser.save();
-            }
-          } catch (mailErr) {
-            console.error("Failed to send welcome email for Google signup:", mailErr?.message || mailErr);
-          }
-        }
-
+        // The callback combines welcome and sign-in details in one message.
+        newUser.$locals.firstGoogleSignIn = true;
         return done(null, newUser);
       } catch (err) {
         return done(err, null);

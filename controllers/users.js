@@ -9,6 +9,7 @@ const {
   getBaseUrl,
 } = require("../utils/emailService");
 const crypto = require("crypto");
+const { sendOnce } = require("../utils/releaseEmails");
 const { isBlockedEmailDomain, logBlockedDomainAttempt } = require("../utils/emailDomainBlock");
 
 const RESERVED_USERNAMES = [
@@ -79,22 +80,8 @@ exports.register = async (req, res, next) => {
     // sendEmail returns a result object instead of throwing on provider errors.
     const otpMail = await sendOTPEmail(user.email, otp, user.fullName || user.username);
     if (!otpMail.success) {
+      await User.updateOne({ _id: user._id, "otp.code": otp }, { $unset: { otp: 1 } });
       console.error("Failed to send OTP verification email on register:", otpMail.error);
-    }
-
-    // Send Welcome email on account creation
-    if (!user.hasReceivedWelcomeEmail) {
-      try {
-        const welcomeMail = await sendWelcomeEmail(user.email, user.fullName || user.username);
-        if (welcomeMail.success) {
-          user.hasReceivedWelcomeEmail = true;
-          await user.save();
-        } else {
-          console.error("Failed to send welcome email on register:", welcomeMail.error);
-        }
-      } catch (mailErr) {
-        console.error("Failed to send welcome email on register:", mailErr?.message || mailErr);
-      }
     }
 
     req.flash(
@@ -125,11 +112,58 @@ function getSafeRedirectUrl(url, defaultUrl = "/notes") {
   return defaultUrl;
 }
 
-exports.renderLogin = (req, res) =>
+// Passport rotates session IDs on authentication. Keep the original attempt
+// across concurrent submissions, without storing a raw session ID in MongoDB.
+exports.captureSignIn = (req, res, next) => {
+  req.signInAttempt = req.session.signInAttempt || req.sessionID;
+  next();
+};
+
+async function notifySignIn(req, method) {
+  const user = req.user;
+  if (!user.email || /@google\.oauth$/i.test(user.email)) return;
+  const firstSignIn = Boolean(user.$locals?.firstGoogleSignIn);
+  const attempt = req.signInAttempt || req.sessionID;
+  const key = [user._id, method, attempt].join(":");
+  try {
+    const result = await sendOnce("login", key, () => sendAccountActivityEmail(
+      user.email, user.fullName || user.username || "Student", "login",
+      { occurredAt: new Date(), ip: req.ip, method, firstSignIn },
+    ), new Date(Date.now() + 24 * 60 * 60 * 1000));
+    if (result.success && firstSignIn) {
+      await User.updateOne({ _id: user._id }, { $set: { hasReceivedWelcomeEmail: true } });
+    }
+    if (!result.success && !result.skipped) console.error("[Sign-in notification]", result.error);
+  } catch (err) {
+    console.error("[Sign-in notification]", err.message);
+  }
+}
+
+exports.renderLogin = (req, res) => {
+  req.session.signInAttempt = crypto.randomUUID();
   res.render("users/login", {
     pageTitle: "Sign In | SVVV_Notes",
     metaDescription: "Sign in to your SVVV_Notes account to upload notes, rate study materials, and access campus academic resources.",
   });
+};
+// Reserve the new OTP before delivery. Concurrent sign-in submissions must
+// not invalidate the first email with another code seconds later.
+async function issueOtp(user) {
+  const code = crypto.randomInt(100000, 1000000).toString();
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const claimed = await User.findOneAndUpdate({
+    _id: user._id,
+    isEmailVerified: { $ne: true },
+    $or: [{ "otp.expiresAt": null }, { "otp.expiresAt": { $lte: new Date(Date.now() + 9 * 60 * 1000) } }],
+  }, { $set: { otp: { code, expiresAt } } });
+  if (!claimed) return { skipped: true };
+  const result = await sendOTPEmail(user.email, code, user.fullName || user.username);
+  if (!result.success) {
+    await User.updateOne({ _id: user._id, "otp.code": code }, { $unset: { otp: 1 } });
+  }
+  return result;
+}
+
 exports.login = async (req, res, next) => {
   // Block login for restricted email domains (defense-in-depth, also checked in OAuth)
   if (req.user && isBlockedEmailDomain(req.user.email)) {
@@ -144,21 +178,15 @@ exports.login = async (req, res, next) => {
     const user = req.user;
     const email = user.email;
 
-    // Generate new secure OTP
-    const otp = crypto.randomInt(100000, 1000000).toString();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
-    user.otp = { code: otp, expiresAt: otpExpiry };
-    await user.save();
-
-    // Send OTP email via urBackend
-    const otpMail = await sendOTPEmail(user.email, otp, user.fullName || user.username);
-    if (!otpMail.success) {
-      console.error("Failed to send OTP email on unverified login attempt:", otpMail.error);
-    }
+    const otpMail = await issueOtp(user);
 
     // Log the unverified user out of session
     await new Promise((resolve) => req.logout(() => resolve()));
 
+    if (otpMail.skipped) {
+      req.flash("info", "Please use the code sent in the last minute.");
+      return res.redirect(`/verify-otp?email=${encodeURIComponent(email)}`);
+    }
     req.flash(
       "error",
       otpMail.success
@@ -169,14 +197,7 @@ exports.login = async (req, res, next) => {
   }
 
   const displayName = req.user.fullName || req.user.username || "Student";
-  const loginMail = await sendAccountActivityEmail(req.user.email, displayName, "login", {
-    occurredAt: new Date(),
-    ip: req.ip,
-    method: "Email and password",
-  });
-  if (!loginMail.success) {
-    console.error("[Login notification] Email could not be sent:", loginMail.error);
-  }
+  await notifySignIn(req, "Email and password");
   req.flash("success", `Welcome back, ${displayName}!`);
   // Continue to notes / dashboard (with safe redirect check)
   const redirectUrl = getSafeRedirectUrl(req.session.returnTo, "/notes");
@@ -186,14 +207,7 @@ exports.login = async (req, res, next) => {
 exports.googleCallback = async (req, res, next) => {
   try {
     const displayName = req.user.fullName || req.user.username || "Student";
-    const loginMail = await sendAccountActivityEmail(req.user.email, displayName, "login", {
-      occurredAt: new Date(),
-      ip: req.ip,
-      method: "Google",
-    });
-    if (!loginMail.success) {
-      console.error("[Google login notification] Email could not be sent:", loginMail.error);
-    }
+    await notifySignIn(req, "Google");
     req.flash("success", `Signed in successfully with Google! Welcome back, ${displayName}.`);
     const redirectUrl = getSafeRedirectUrl(req.session.returnTo, "/notes");
     delete req.session.returnTo;
@@ -385,19 +399,11 @@ exports.sendOTP = async (req, res, next) => {
       return res.redirect("/login");
     }
 
-    // Generate secure 6-digit OTP
-    const otp = crypto.randomInt(100000, 1000000).toString();
-    const otpExpiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-
-    user.otp = {
-      code: otp,
-      expiresAt: otpExpiry,
-    };
-
-    await user.save();
-
-    // Send OTP via urBackend (awaited to ensure delivery before redirect)
-    const otpMail = await sendOTPEmail(user.email, otp, user.fullName || user.username);
+    const otpMail = await issueOtp(user);
+    if (otpMail.skipped) {
+      req.flash("info", "Please use the code sent in the last minute.");
+      return res.redirect(`/verify-otp?email=${encodeURIComponent(user.email)}`);
+    }
     if (!otpMail.success) {
       console.error("Error sending OTP email:", otpMail.error);
       req.flash("error", "We could not send the OTP right now. Please try again in a moment.");
@@ -454,27 +460,29 @@ exports.verifyOTP = async (req, res, next) => {
       return res.redirect(`/verify-otp?email=${encodeURIComponent(email)}`);
     }
 
-    // Mark email as verified and clear OTP
-    user.isEmailVerified = true;
-    user.otp = { code: null, expiresAt: null };
-
-    // Send welcome email after email verification succeeds
-    if (!user.hasReceivedWelcomeEmail) {
+    // Only the request that consumes this OTP may welcome the student.
+    const verified = await User.findOneAndUpdate(
+      { _id: user._id, isEmailVerified: { $ne: true }, "otp.code": otp, "otp.expiresAt": { $gt: new Date() } },
+      { $set: { isEmailVerified: true }, $unset: { otp: 1 } },
+      { new: true },
+    );
+    if (!verified) {
+      req.flash("info", "This code is no longer valid. Please sign in again.");
+      return res.redirect("/login");
+    }
+    if (!verified.hasReceivedWelcomeEmail) {
       try {
-        const welcomeMail = await sendWelcomeEmail(user.email, user.fullName || user.username);
-        if (welcomeMail.success) {
-          user.hasReceivedWelcomeEmail = true;
-        } else {
-          console.error("Failed to send welcome email after verification:", welcomeMail.error);
-        }
-      } catch (mailErr) {
-        console.error("Failed to send welcome email after verification:", mailErr?.message || mailErr);
+        const result = await sendWelcomeEmail(verified.email, verified.fullName || verified.username);
+        if (result.success) {
+          await User.updateOne({ _id: verified._id }, { $set: { hasReceivedWelcomeEmail: true } });
+        } else console.error("[Welcome email]", result.error);
+      } catch (err) {
+        console.error("[Welcome email]", err.message);
       }
     }
-    await user.save();
 
     // Auto-login the user into Passport session
-    req.login(user, (err) => {
+    req.login(verified, (err) => {
       if (err) {
         console.error("Auto-login error after verification:", err);
         return next(err);

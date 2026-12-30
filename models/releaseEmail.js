@@ -7,6 +7,7 @@ const releaseEmailSchema = new mongoose.Schema({
   attempts: { type: Number, default: 0 },
   nextAttemptAt: Date,
   providerId: String,
+  expiresAt: { type: Date, expires: 0 }, // Only short-lived sign-in receipts expire.
 }, { timestamps: true, versionKey: false });
 
 module.exports = mongoose.model("ReleaseEmail", releaseEmailSchema);

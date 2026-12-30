@@ -41,6 +41,23 @@ Cloudinary is configured for PDF uploads (`raw` resource type). This project is 
 
 Run `npm test` for the core checks and rendered request pages. For the two-student workflow, start MongoDB on `127.0.0.1:27017` and run `npm run test:requests`. The integration tests use a unique temporary database, fake email delivery and a simulated file upload. They remove only their own test database on completion.
 
+## Email announcements
+
+Ordinary deployments send no announcement. To announce a student-facing feature on Render, put a short English title and one action per line in `config/announcement.json`. Leave it as `{}` for routine fixes. Example for a future announcement
+
+```json
+{
+  "title": "Use an existing PDF to complete a note request",
+  "message": "Open your request and review the suggested PDFs.\nSelect Use this note next to the PDF you want.\nConfirm your choice to complete the request without uploading another copy.",
+  "url": "https://svvv-notes.onrender.com/requests",
+  "buttonText": "View requests"
+}
+```
+
+The deployment and `npm run email:feature-update -- --title "..." --message "..."` share a MongoDB delivery record. Use the same message in both paths. Changing the wording creates a new announcement. Changing the title, formatting, button or order of the same points does not. Each inbox is reserved before sending. If the provider times out, check the provider log before any manual recovery. A missing acknowledgement does not prove that delivery failed.
+
+Run `npm run test:mail` against local MongoDB to check duplicate submissions and template links using a fake provider. The website URL is independent of the verified sender address.
+
 ## Production Deployment (Render)
 
 1. **Cloudinary Setup (Optional):** Create a Cloudinary account and copy the **Cloud name**, **API Key**, and **API Secret**.

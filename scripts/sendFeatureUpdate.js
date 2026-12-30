@@ -27,9 +27,8 @@ async function main() {
 
   await mongoose.connect(process.env.MONGODB_URI);
   const result = await broadcastFeatureUpdate(update);
-  console.log(
-    `[Feature update complete] Sent ${result.sentCount}/${result.totalRecipients} emails for "${update.title}".`,
-  );
+  console.log(result.alreadyComplete ? "This update was already announced. No email sent."
+    : `Provider accepted ${result.sentCount} new emails. Review ${result.failedCount} unresolved deliveries.`);
   if (result.sentCount !== result.totalRecipients) process.exitCode = 1;
 }
 
