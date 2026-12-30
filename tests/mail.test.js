@@ -132,3 +132,37 @@ test("registration sends only the verification code and password resets use the 
   assert.match(messages[1].html, /https:\/\/svvv-notes.onrender.com\/reset-password\/example/);
   assert.doesNotMatch(messages[1].html, /bitbros|fallback-box/);
 });
+
+test("all built-in emails include readable text and a matching responsive HTML version", async () => {
+  const to = "student@example.invalid";
+  const name = "Student <demo>";
+  const note = { _id: "n1", title: "Graphs & trees", status: "rejected", rejectionReason: "Replace <page 2>" };
+  const request = { _id: "r1", title: "Revision", subject: "DSA & algorithms", course: "B.Tech", semester: "V" };
+  await service.sendOTPEmail(to, "123456", name);
+  await service.sendPasswordResetEmail(to, "example", name);
+  await service.sendWelcomeEmail(to, name);
+  await service.sendAccountActivityEmail(to, name, "login", { method: "Google" });
+  await service.sendAccountActivityEmail(to, name, "logout");
+  await service.sendNoteRequestBroadcastEmail(to, name, request, {});
+  await service.sendNoteRequestCreatedEmail(to, name, request);
+  await service.sendNoteRequestFulfilledEmail(to, name, request, note, {});
+  await service.sendNoteUploadConfirmationEmail(to, name, note, request);
+  await service.sendNoteModerationEmail(to, name, note);
+  await service.sendNoteModerationEmail(to, name, { ...note, status: "approved" });
+  await service.sendFeatureUpdateEmail(to, name, update);
+  assert.equal(messages.length, 12);
+  for (const { html, text } of messages) {
+    assert.match(html, /Student &lt;demo&gt;/);
+    assert.match(html, /max-width: 520px/);
+    assert.match(text, /Hi Student <demo>,/);
+    assert.doesNotMatch(html, /<demo>|<script|<img|<page 2>|bitbros/);
+    assert.doesNotMatch(text, /<table|<div|bitbros/);
+    for (const [, href] of html.matchAll(/href="([^"]+)"/g)) {
+      assert.ok(text.includes(href.replaceAll("&amp;", "&")));
+    }
+  }
+  assert.doesNotMatch(messages[0].subject, /123456/);
+  assert.match(messages[0].text, /123456/);
+  assert.match(messages[9].text, /Replace <page 2>/);
+  assert.doesNotMatch(messages[10].text, /Replace/);
+});
