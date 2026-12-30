@@ -2,6 +2,21 @@
 
 An independent, student-built notes sharing platform for the SVVV CSE community. It uses Express, EJS, MongoDB, Passport Local Mongoose, Multer, and Cloudinary in a clean MVC architecture.
 
+## Help build the AI study tools
+
+Students can already [share and request notes](https://svvv-notes.onrender.com/). We’re looking for contributors to build two new features. **Both are proposals. You can start either one without a paid API key.**
+
+| Pick a feature | First pull request |
+| --- | --- |
+| [#8 · Chat with AI](https://github.com/yshjain19/SVVV_Notes/issues/8) | Build a chat page with a sample PDF, follow-up questions and saved threads using a fake assistant. The next step is answers with page citations. |
+| [#7 · Find matching notes](https://github.com/yshjain19/SVVV_Notes/issues/7) | Show relevant PDFs before a student posts a request. Start with sample notes and keep their draft intact. Then add multilingual ranking. |
+
+**New to the project?** Try [correcting the email status message](https://github.com/yshjain19/SVVV_Notes/issues/3) or [preserving filters when switching request status](https://github.com/yshjain19/SVVV_Notes/issues/4).
+
+Comment on the issue with the part you want to take. Follow the [local setup](#run-locally), then [open a pull request](#contributing) against `main` with a short demo and test instructions. Use `Refs #8` or `Refs #7` for a partial contribution. Please use sample data and keep credentials out of your branch.
+
+[Browse all issues looking for contributors](https://github.com/yshjain19/SVVV_Notes/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22help%20wanted%22)
+
 ## Project structure
 
 - `app.js` configures Express, Atlas, sessions, Passport, shared view data, and global error handling.
@@ -40,7 +55,7 @@ Cloudinary is configured for PDF uploads (`raw` resource type). This project is 
 
 ## Contributing
 
-We welcome contributions from the SVVV community! To contribute:
+Contributors from any college or background are welcome.
 
 1. **Fork the Repository:** Create a personal fork of this repository on GitHub.
 2. **Clone your Fork:** Clone the repository to your local machine.
