@@ -5,10 +5,8 @@ const Subject = require("../models/subject");
 const DownloadLog = require("../models/downloadLog");
 const { cloudinary } = require("../config/cloudinary");
 const cache = require("../utils/cache");
-const {
-  sendNoteRequestFulfilledEmail,
-  sendNoteUploadConfirmationEmail,
-} = require("../utils/emailService");
+const NoteRequest = require("../models/noteRequest");
+const { sendNoteUploadConfirmationEmail } = require("../utils/emailService");
 
 function parseCloudinaryUrl(url) {
   if (!url) return null;
@@ -161,6 +159,10 @@ exports.create = async (req, res, next) => {
     await subjectDoc.save();
   }
 
+  const requestId = req.body.requestId || req.query.requestId;
+  const linkedRequest = typeof requestId === "string" && mongoose.isObjectIdOrHexString(requestId)
+    ? await NoteRequest.findOne({ _id: requestId, status: "Open" }).select("title").lean()
+    : null;
   const uploadedFile = await buildFileFromFile(req.file);
 
   const title = typeof noteData.title === "string" ? noteData.title.trim().slice(0, 150) : "Study Note";
@@ -177,6 +179,7 @@ exports.create = async (req, res, next) => {
     semester,
     subject: subjectDoc._id,
     fileUrl: uploadedFile.url,
+    proposedFor: linkedRequest?._id,
     uploadedBy: req.user._id,
     status: "pending",
     isVerified: false,
@@ -184,29 +187,12 @@ exports.create = async (req, res, next) => {
 
   try {
     await note.save();
-    let linkedRequest = null;
 
     // Invalidate cached home, notes, sitemap, and admin metrics
     cache.del("admin:core_metrics");
     cache.invalidate("notes:*");
     cache.invalidate("home:*");
     cache.invalidate("sitemap:*");
-
-    // If this note was uploaded in response to a community Note Request, link and fulfill the request
-    const requestId = req.body.requestId || req.query.requestId;
-    if (requestId && mongoose.Types.ObjectId.isValid(requestId)) {
-      try {
-        const NoteRequest = require("../models/noteRequest");
-        linkedRequest = await NoteRequest.findOneAndUpdate(
-          { _id: requestId, status: "Open" },
-          { status: "Fulfilled", fulfilledWith: note._id },
-          { new: true },
-        ).populate("requestedBy", "email fullName username");
-        cache.invalidate("requests:*");
-      } catch (err) {
-        console.error("Could not link NoteRequest to uploaded Note:", err.message);
-      }
-    }
 
     const uploaderNotification = await sendNoteUploadConfirmationEmail(
       req.user.email,
@@ -216,20 +202,6 @@ exports.create = async (req, res, next) => {
     );
     if (!uploaderNotification.success) {
       console.error("[Upload confirmation] Email could not be sent:", uploaderNotification.error);
-    }
-
-    const requester = linkedRequest?.requestedBy;
-    if (requester?.email && requester.email.toLowerCase() !== req.user.email.toLowerCase()) {
-      const fulfillmentNotification = await sendNoteRequestFulfilledEmail(
-        requester.email,
-        requester.fullName || requester.username || "Student",
-        linkedRequest,
-        note,
-        req.user,
-      );
-      if (!fulfillmentNotification.success) {
-        console.error("[Fulfillment notification] Email could not be sent:", fulfillmentNotification.error);
-      }
     }
 
     req.flash(

@@ -51,6 +51,8 @@ const noteSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    // An upload is only a candidate until moderation approves it.
+    proposedFor: { type: mongoose.Schema.Types.ObjectId, ref: "NoteRequest" },
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

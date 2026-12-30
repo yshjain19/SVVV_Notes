@@ -5,8 +5,8 @@ const Subject = require("../models/subject");
 const {
   broadcastNoteRequest,
   sendNoteRequestCreatedEmail,
-  sendNoteRequestFulfilledEmail,
 } = require("../utils/emailService");
+const { fulfillWithApprovedNote } = require("../utils/requestFulfillment");
 const cache = require("../utils/cache");
 
 exports.index = async (req, res, next) => {
@@ -55,7 +55,7 @@ exports.index = async (req, res, next) => {
         NoteRequest.find(filter)
           .select("title subject course semester description requestedBy status fulfilledWith createdAt")
           .populate("requestedBy", "username fullName avatar")
-          .populate("fulfilledWith", "title fileUrl")
+          .populate({ path: "fulfilledWith", select: "title", match: { status: "approved" } })
           .sort({ createdAt: -1 })
           .skip(skip)
           .limit(limit)
@@ -148,7 +148,7 @@ exports.create = async (req, res, next) => {
     }
 
     // Trigger community email broadcast asynchronously in background
-    if (data.notifyClassmates !== "no") {
+    if (data.notifyClassmates === "yes") {
       broadcastNoteRequest(noteRequest, req.user).catch((err) => {
         console.error("[Broadcast Error in controller]:", err.message);
       });
@@ -180,7 +180,7 @@ exports.show = async (req, res, next) => {
 
     const request = await NoteRequest.findById(id)
       .populate("requestedBy", "username fullName avatar email createdAt")
-      .populate("fulfilledWith", "title fileUrl subject course semester")
+      .populate({ path: "fulfilledWith", select: "title", match: { status: "approved" } })
       .lean();
 
     if (!request) {
@@ -238,57 +238,32 @@ exports.fulfill = async (req, res, next) => {
     const isOwner = req.user && request.requestedBy.equals(req.user._id);
     const isAdmin = req.user && req.user.isAdmin;
 
-    const noteId = req.body.noteId;
-    if (noteId && mongoose.Types.ObjectId.isValid(noteId)) {
-      const note = await Note.findById(noteId);
-      if (note) {
-        request.fulfilledWith = note._id;
-        request.status = "Fulfilled";
-        await request.save();
-        cache.invalidate("requests:*");
-        await request.populate("requestedBy", "email fullName username");
-        const requester = request.requestedBy;
-        if (requester?.email) {
-          const notification = await sendNoteRequestFulfilledEmail(
-            requester.email,
-            requester.fullName || requester.username || "Student",
-            request,
-            note,
-            req.user,
-          );
-          if (!notification.success) {
-            console.error("[Request fulfilled notification] Email could not be sent:", notification.error);
-          }
-        }
-        req.flash("success", "Awesome! Request marked as fulfilled with the linked note.");
-        return res.redirect(`/requests/${request._id}`);
-      }
+    if (!isOwner && !isAdmin) {
+      req.flash("error", "You do not have permission to change this request status.");
+      return res.redirect(`/requests/${id}`);
     }
 
-    // Toggle status if owner or admin
-    if (isOwner || isAdmin) {
-      request.status = request.status === "Fulfilled" ? "Open" : "Fulfilled";
-      await request.save();
+    if (req.body.noteId) {
+      const note = mongoose.isObjectIdOrHexString(req.body.noteId)
+        ? await Note.findOne({ _id: req.body.noteId, status: "approved" })
+        : null;
+      const linked = note && await fulfillWithApprovedNote(id, note);
+      if (linked) req.flash("success", "Request fulfilled with the approved note.");
+      else req.flash("error", "The request is no longer open or the note is unavailable.");
+      return res.redirect(`/requests/${id}`);
+    }
+
+    // Manual resolution has no PDF. Never retain an earlier link on reopen.
+    const status = request.status === "Fulfilled" ? "Open" : "Fulfilled";
+    const updated = await NoteRequest.findOneAndUpdate(
+      { _id: id, status: request.status },
+      { $set: { status }, $unset: { fulfilledWith: 1 } },
+    );
+    if (updated) {
       cache.invalidate("requests:*");
-      if (request.status === "Fulfilled") {
-        await request.populate("requestedBy", "email fullName username");
-        const requester = request.requestedBy;
-        if (requester?.email) {
-          const notification = await sendNoteRequestFulfilledEmail(
-            requester.email,
-            requester.fullName || requester.username || "Student",
-            request,
-            null,
-            req.user,
-          );
-          if (!notification.success) {
-            console.error("[Request status notification] Email could not be sent:", notification.error);
-          }
-        }
-      }
-      req.flash("success", `Request status updated to "${request.status}".`);
+      req.flash("success", `Request status updated to "${status}".`);
     } else {
-      req.flash("error", "You do not have permission to change this request status.");
+      req.flash("error", "Request changed. Refresh and try again.");
     }
 
     res.redirect(`/requests/${request._id}`);

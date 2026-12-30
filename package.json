@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "nodemon app.js",
     "start": "node app.js",
-    "test": "node test_suite.js",
+    "test": "node test_suite.js && node --test tests/request-views.test.js",
+    "test:requests": "node --test tests/request-flow.test.js",
     "email:feature-update": "node scripts/sendFeatureUpdate.js"
   },
   "dependencies": {

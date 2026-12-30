@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { fulfillWithApprovedNote } = require("../utils/requestFulfillment");
 const User = require("../models/user");
 const Note = require("../models/note");
 const DownloadLog = require("../models/downloadLog");
@@ -269,6 +270,7 @@ exports.approveNote = async (req, res, next) => {
       noteTitle: note.title,
     });
 
+    if (note.proposedFor) await fulfillWithApprovedNote(note.proposedFor, note);
     await notifyUploader(req, note);
     req.flash("success", `Note "${note.title}" has been approved and is now publicly visible.`);
     res.redirect("/admin/notes");
@@ -438,7 +440,10 @@ exports.toggleVerifyNote = async (req, res, next) => {
       noteId: note._id,
       noteTitle: note.title,
     });
-    if (approve) await notifyUploader(req, note);
+    if (approve) {
+      if (note.proposedFor) await fulfillWithApprovedNote(note.proposedFor, note);
+      await notifyUploader(req, note);
+    }
 
     req.flash("success", `Status updated for "${note.title}" → ${note.status}.`);
     res.redirect(`/admin/dashboard?user=${note.uploadedBy}`);

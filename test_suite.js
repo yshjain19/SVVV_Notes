@@ -195,16 +195,12 @@ test("Rate Limiting: All rate limiters including createRequestLimiter are config
   assert(typeof mw.createRequestLimiter === "function");
 });
 
-// 10. Admin Note Auto-Verification & Badges
-test("Admin Verification: Admin notes are auto-verified upon creation logic", () => {
-  const adminUser = { _id: new mongoose.Types.ObjectId(), isAdmin: true };
-  const studentUser = { _id: new mongoose.Types.ObjectId(), isAdmin: false };
-  
-  const isAdminVerified = Boolean(adminUser && adminUser.isAdmin);
-  const isStudentVerified = Boolean(studentUser && studentUser.isAdmin);
-
-  assert.strictEqual(isAdminVerified, true, "Admin uploads must be auto-verified");
-  assert.strictEqual(isStudentVerified, false, "Student uploads must not be auto-verified by default");
+// 10. Approval is explicit for every upload.
+test("New notes default to pending moderation", () => {
+  const Note = require("./models/note");
+  const note = new Note();
+  assert.strictEqual(note.status, "pending");
+  assert.strictEqual(note.isVerified, false);
 });
 
 // 11. In-Memory Cache System Tests
@@ -264,5 +260,6 @@ test("Compression: Middleware package is installed and loadable", () => {
 });
 
 console.log("\n=================================================================");
-console.log(`🎯 TEST RESULTS: ${passed}/${total} TESTS PASSED (100% SUCCESS)`);
+if (passed !== total) process.exitCode = 1;
+console.log(`🎯 TEST RESULTS: ${passed}/${total} TESTS PASSED`);
 console.log("=================================================================");

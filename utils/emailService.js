@@ -1180,7 +1180,7 @@ async function sendNoteRequestFulfilledEmail(toEmail, name, noteRequest, note, f
       ],
       buttonText: 'View Notes',
       buttonUrl: noteUrl,
-      footer: 'The uploaded note may remain under admin review until it is approved for public viewing.',
+      footer: 'Open the approved note to read or download it.',
     }),
     text: `Hello ${name || 'Student'},\n\nYour request "${noteRequest.title}" has been fulfilled with "${note?.title || 'requested notes'}".\n\nView: ${noteUrl}`,
   });
@@ -1193,10 +1193,10 @@ async function sendNoteUploadConfirmationEmail(toEmail, name, note, linkedReques
     subject: `Note uploaded successfully: ${note.title}`,
     html: buildNotificationEmail({
       eyebrow: 'Upload received',
-      title: linkedRequest ? 'Request Fulfilled' : 'Note Submitted',
+      title: 'Note Submitted',
       name,
       message: linkedRequest
-        ? 'Your upload was linked to a classmate’s request and the requester has been notified.'
+        ? 'Your upload is awaiting review. If approved, it can fulfil the open request.'
         : 'Your note was uploaded successfully and is waiting for admin review.',
       details: [
         { label: 'Note', value: note.title },
@@ -1206,7 +1206,7 @@ async function sendNoteUploadConfirmationEmail(toEmail, name, note, linkedReques
       buttonText: 'View Upload',
       buttonUrl: noteUrl,
     }),
-    text: `Hello ${name || 'Student'},\n\nYour note "${note.title}" was uploaded successfully and is pending admin review.${linkedRequest ? ` It fulfilled the request "${linkedRequest.title}".` : ''}\n\nView: ${noteUrl}`,
+    text: `Hello ${name || 'Student'},\n\nYour note "${note.title}" was uploaded successfully and is pending admin review.${linkedRequest ? ` It was submitted for the request "${linkedRequest.title}".` : ''}\n\nView: ${noteUrl}`,
   });
 }
 
